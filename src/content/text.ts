@@ -12,6 +12,11 @@ export const uiText = {
     empty: "从左侧收藏中，点击或拖入你的第一张算法。",
     full: "卡组已满，先移出一张。",
     allIncluded: "这张卡已经全部带上了。",
+    emptyDeckError: "卡组至少需要保留 1 张牌才能开赛。",
+  },
+  match: {
+    pauseHint: "已暂停：仅可浏览题面与榜单，继续比赛后即可操作。",
+    freezeNotice: "已封榜：对手最新提交暂不可见，赛后滚榜揭晓。",
   },
   packs: {
     description: "每包五张。每一张，都可能是下次 AC 的理由。",
