@@ -1,7 +1,9 @@
 import type { CSSProperties } from "react";
 import { events, rarities } from "../content/data";
+import { ASCENSION_LEVELS, contestModifiers, getAscensionConfig } from "../content/modifiers";
 import { uiText } from "../content/text";
-import { availableEvents, cardById, DECK_SIZE } from "../game/engine";
+import type { Category, ContestModifierId, EventDefinition } from "../content/types";
+import { availableEvents, canStartMatch, cardById, DECK_SIZE } from "../game/engine";
 import type { Match, Profile } from "../game/types";
 import { Card } from "./Card";
 import { PixelArt } from "./PixelArt";
@@ -14,6 +16,44 @@ interface LobbyProps {
   onResume: () => void;
   onNextSeason: () => void;
   onEditDeck: () => void;
+  onSelectAscension: (level: number) => void;
+}
+
+function getEventTraits(
+  event: EventDefinition,
+  ascension: number,
+  freezeOverride?: number | null,
+): string[] {
+  const asc = getAscensionConfig(ascension);
+  const traits: string[] = [];
+  if (event.id === "online" || (event.readTimeDelta ?? 0) < 0) {
+    traits.push("网络赛 · 速读开卷");
+  }
+  const freezeTime =
+    freezeOverride !== undefined
+      ? freezeOverride
+      : asc.forceFreezeNonStarter && event.id !== "school" && event.id !== "online"
+        ? asc.forcedFreezeTime
+        : (event.freezeTime ?? null);
+  if (freezeTime !== null) {
+    traits.push(
+      freezeTime < 240
+        ? `提前封榜 · ${freezeTime}′`
+        : event.kind === "main"
+          ? "区域赛/ECF/WF · 末小时封榜"
+          : "末小时封榜",
+    );
+  }
+  const freeReshuffles = asc.freeReshufflesOverride ?? event.freeReshuffles ?? 1;
+  if (freeReshuffles >= 2) {
+    traits.push(`免费重洗 ${freeReshuffles} 次`);
+  } else if (freeReshuffles === 0) {
+    traits.push("无免费重洗");
+  }
+  if (asc.highTierTableLimit === 4 && (event.id === "ecf" || event.id === "wf")) {
+    traits.push("牌桌上限 4 格");
+  }
+  return traits;
 }
 
 export function Lobby({
@@ -23,6 +63,7 @@ export function Lobby({
   onResume,
   onNextSeason,
   onEditDeck,
+  onSelectAscension,
 }: LobbyProps) {
   const playing = match?.status === "playing";
   const permitted = availableEvents(profile);
@@ -36,6 +77,30 @@ export function Lobby({
   );
   const lastResult = profile.history.at(-1);
   const text = uiText.lobby;
+
+  const readyToStart = canStartMatch(profile);
+  const canChangeAscension =
+    !playing &&
+    profile.mainIndex === 0 &&
+    profile.playedEvents.length === 0 &&
+    !profile.seasonEnded;
+  const activeAscension = Math.max(0, Math.min(10, profile.ascension ?? 0));
+  const ascensionInfo = ASCENSION_LEVELS[activeAscension];
+  const ascensionConfig = getAscensionConfig(activeAscension);
+
+  const ticketEvent = playing ? eventById[match.eventId] : profile.seasonEnded ? undefined : mainEvent;
+  const ticketAscension = playing ? match.ascension : activeAscension;
+  const ticketModifiers: ContestModifierId[] = playing
+    ? match.modifiers
+    : ticketEvent
+      ? (profile.seasonModifiers?.[ticketEvent.id] ?? [])
+      : [];
+  const ticketTheme: Category | undefined = playing
+    ? match.themeCategory
+    : profile.seasonThemeCategory;
+  const ticketTraits = ticketEvent
+    ? getEventTraits(ticketEvent, ticketAscension, playing ? match.freezeTime : undefined)
+    : [];
 
   return (
     <main className="lobby">
@@ -77,13 +142,49 @@ export function Lobby({
             </div>
           ))}
       </section>
+      <section className="ascension-bar panel" aria-label="进阶难度">
+        <div className="ascension-summary">
+          <span className="ascension-badge">Lv.{activeAscension}</span>
+          <div className="ascension-copy">
+            <div className="ascension-headline">
+              <strong>{ascensionInfo.name}</strong>
+              <span className="ascension-mult">训练点 ×{ascensionConfig.trainingPointsMult}</span>
+            </div>
+            <p>{ascensionInfo.description}</p>
+          </div>
+        </div>
+        <div className="ascension-controls">
+          {profile.maxAscensionUnlocked === 0 ? (
+            <span className="ascension-locked-badge">🔒 WF 夺牌后解锁进阶难度</span>
+          ) : canChangeAscension ? (
+            <div className="ascension-levels" role="group" aria-label="选择进阶等级">
+              {Array.from({ length: profile.maxAscensionUnlocked + 1 }, (_, lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  className={`ascension-btn ${activeAscension === lvl ? "active" : ""}`}
+                  aria-pressed={activeAscension === lvl}
+                  title={`${ASCENSION_LEVELS[lvl].name}：${ASCENSION_LEVELS[lvl].description}`}
+                  onClick={() => onSelectAscension(lvl)}
+                >
+                  Lv.{lvl}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="ascension-locked-badge">
+              🔒 本季已锁定 Lv.{activeAscension}
+            </span>
+          )}
+        </div>
+      </section>
       <div className="lobby-grid">
         <section className="contest-ticket">
           <div className="ticket-top">
             <span>
-              ENTRY TICKET / {profile.season}
+              ENTRY TICKET / {profile.season} · LV.{ticketAscension}
             </span>
-            <span>● READY TO CODE</span>
+            <span>● {playing ? "MATCH PAUSED" : "READY TO CODE"}</span>
           </div>
           <div className="ticket-content">
             <div className="ticket-copy">
@@ -104,6 +205,39 @@ export function Lobby({
                     ? text.seasonEndDescription
                     : mainEvent?.description}
               </p>
+              {(ticketTraits.length > 0 || ticketModifiers.length > 0) && (
+                <div className="ticket-modifiers">
+                  {ticketTraits.length > 0 && (
+                    <div className="ticket-traits">
+                      {ticketTraits.map((trait) => (
+                        <span key={trait} className="trait-pill">
+                          {trait}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {ticketModifiers.length > 0 && (
+                    <div className="modifier-list">
+                      {ticketModifiers.map((modId) => {
+                        const mod = contestModifiers[modId];
+                        const isTheme = modId === "theme-focus" && !!ticketTheme;
+                        return (
+                          <div
+                            key={modId}
+                            className={`modifier-badge ${isTheme ? "is-theme" : ""}`}
+                          >
+                            <strong>
+                              {mod.name}
+                              {isTheme && <em className="theme-highlight">{ticketTheme}</em>}
+                            </strong>
+                            <span>{mod.description}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="ticket-facts">
                 <span><b>{playing ? match.opponents.length + 1 : mainEvent?.teams || 40}</b> 支队伍</span>
                 <span>
@@ -129,10 +263,14 @@ export function Lobby({
             </div>
           </div>
           <div className="ticket-bottom">
-            <span>
-              {profile.deck.length <= DECK_SIZE
-                ? "■ 卡组已就绪"
-                : `□ 卡组超过 ${DECK_SIZE} 张，请先调整`}
+            <span className={!readyToStart && !playing ? "is-warn" : ""}>
+              {playing
+                ? `■ 本场使用开赛卡组 · 进行至 ${Math.floor(match.time)}′`
+                : profile.deck.length === 0
+                  ? "□ 请先开包并至少携带 1 张卡牌"
+                  : profile.deck.length > DECK_SIZE
+                    ? `□ 卡组超过 ${DECK_SIZE} 张，请先调整`
+                    : `■ 卡组已就绪（${profile.deck.length}/${DECK_SIZE}）`}
             </span>
             {playing ? (
               <button className="primary" onClick={onResume}>
@@ -145,7 +283,7 @@ export function Lobby({
             ) : (
               <button
                 className="primary"
-                disabled={profile.deck.length > DECK_SIZE || !mainEvent}
+                disabled={!readyToStart || !mainEvent}
                 onClick={() => onBegin(mainEvent!.id)}
               >
                 参加比赛 <span>→</span>
@@ -188,31 +326,61 @@ export function Lobby({
           <div className="side-row">
             {events
               .filter((event) => event.kind === "side")
-              .map((event) => (
-                <button
-                  key={event.id}
-                  className="side-ticket"
-                  disabled={
-                    !permitted.some((e) => e.id === event.id) ||
-                    !!playing ||
-                    profile.deck.length > DECK_SIZE
-                  }
-                  onClick={() => onBegin(event.id)}
-                >
-                  <span className="side-icon">↗</span>
-                  <span>
-                    <strong>{event.name}</strong>
-                    <small>
-                      {profile.playedEvents.includes(event.id)
-                        ? "本季已参加"
-                        : profile.mainIndex === 0
-                          ? "校赛后开放"
-                          : `${event.teams} 队 · 保底${rarities[event.guarantee].name}卡 · 不影响主线资格`}
-                    </small>
-                  </span>
-                  <b>→</b>
-                </button>
-              ))}
+              .map((event) => {
+                const sideModifiers = profile.seasonModifiers?.[event.id] ?? [];
+                const sideTraits = getEventTraits(event, activeAscension).filter(
+                  (t) => t.includes("封榜"),
+                );
+                return (
+                  <button
+                    key={event.id}
+                    className="side-ticket"
+                    disabled={
+                      !permitted.some((e) => e.id === event.id) ||
+                      !!playing ||
+                      !readyToStart
+                    }
+                    onClick={() => onBegin(event.id)}
+                  >
+                    <span className="side-icon">↗</span>
+                    <span className="side-body">
+                      <strong>{event.name}</strong>
+                      <small>
+                        {profile.playedEvents.includes(event.id)
+                          ? "本季已参加"
+                          : profile.mainIndex === 0
+                            ? "校赛后开放"
+                            : `${event.teams} 队 · 保底${rarities[event.guarantee].name}卡 · 不影响主线资格`}
+                      </small>
+                      {(sideModifiers.length > 0 || sideTraits.length > 0) && (
+                        <span className="side-modifiers">
+                          {sideTraits.map((trait) => (
+                            <span key={trait} className="trait-pill">
+                              {trait}
+                            </span>
+                          ))}
+                          {sideModifiers.map((modId) => {
+                            const mod = contestModifiers[modId];
+                            const isTheme =
+                              modId === "theme-focus" && !!profile.seasonThemeCategory;
+                            return (
+                              <span
+                                key={modId}
+                                className={`modifier-pill ${isTheme ? "is-theme" : ""}`}
+                                title={mod.description}
+                              >
+                                {mod.name}
+                                {isTheme ? ` · ${profile.seasonThemeCategory}` : ""}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      )}
+                    </span>
+                    <b>→</b>
+                  </button>
+                );
+              })}
           </div>
         </section>
         <aside className="daily-note">
@@ -223,8 +391,9 @@ export function Lobby({
       </div>
       {lastResult && (
         <div className="last-result">
-          上一场 · {eventById[lastResult.eventId].name}　{lastResult.solved}{" "}
-          AC　排名 #{lastResult.rank}　奖励 {lastResult.packs} 包
+          上一场 · {eventById[lastResult.eventId].name}
+          {lastResult.ascension > 0 ? ` (Lv.${lastResult.ascension})` : ""}
+          {"　"}{lastResult.solved} AC　排名 #{lastResult.rank}　奖励 {lastResult.packs} 包
           {"　"}<AwardBadges medal={lastResult.medal} title={lastResult.title} />
         </div>
       )}
