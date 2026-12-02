@@ -1356,6 +1356,12 @@ small {
 .collection-search input:focus {
   border-color: var(--ink);
 }
+.collection-search input::-webkit-search-cancel-button,
+.collection-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
 .collection-search input::placeholder {
   color: #9e9a8c;
   font-size: 11px;
