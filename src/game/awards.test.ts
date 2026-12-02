@@ -58,14 +58,15 @@ describe('比赛奖牌与前三名称号', () => {
     game.opponents = Array.from({ length: 49 }, (_, index) => ({
       ...structuredClone(opponent),
       id: `opponent-${index}`,
-      results: game.problems.map((_, problemIndex) => ({
-        attempts: problemIndex === 0 ? 1 : 0,
-        acTime: problemIndex === 0 ? (index < (rank as number) - 1 ? 50 : 150) : null,
-      })),
+      results: game.problems.map((_, problemIndex) => {
+        if (problemIndex !== 0) return { attempts: [], acTime: null };
+        const acTime = index < (rank as number) - 1 ? 50 : 150;
+        return { attempts: [{ time: acTime, accepted: true }], acTime };
+      }),
     }));
 
     const settled = settleMatch(profile, game);
-    expect(settled.result).toMatchObject({ rank, teams: 50, medal, title });
+    expect(settled.result).toMatchObject({ rank, teams: 50, medal, title, ascension: 0 });
     expect(settled.profile.history).toEqual([settled.result]);
     const repeated = settleMatch(settled.profile, game);
     expect(repeated.profile).toBe(settled.profile);
