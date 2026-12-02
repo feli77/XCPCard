@@ -27,7 +27,7 @@ function conditionProgress(profile: Profile, condition: AchievementCondition): {
     case 'gold':
       return { progress: state.progress[`gold:${condition.eventId}`] ?? 0, target: 1 };
     case 'ascension':
-      return { progress: state.progress['ascension'] ?? profile.maxAscensionUnlocked, target: condition.target };
+      return { progress: state.progress['ascension'] ?? 0, target: condition.target };
     case 'match':
       return { progress: state.progress[condition.metric] ?? 0, target: condition.target };
   }
