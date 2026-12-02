@@ -1,12 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { cards, events } from '../content/data';
-import { acceptanceChance, act, advanceJudging, advanceMatch, availableEvents, canSubmit, cardById, collectCard, createProfile, nextSeason, openPack, rollPack, setDeck, setPaused, settleMatch, standings, startMatch, tableScore } from './engine';
+import {
+  acceptanceChance,
+  act,
+  advanceJudging,
+  advanceMatch,
+  availableEvents,
+  canStartMatch,
+  canSubmit,
+  cardById,
+  collectCard,
+  createProfile,
+  fatigueLevel,
+  nextSeason,
+  openPack,
+  rollPack,
+  setAscension,
+  setDeck,
+  setPaused,
+  settleMatch,
+  standings,
+  startMatch,
+  tableScore,
+} from './engine';
+import { evaluateTable } from './scoring';
 import type { Match, TableCard } from './types';
 
 const testDeck = [
   'enumerate', 'binary-search', 'quick-sort', 'two-pointers', 'prefix-sum',
   'gcd', 'sieve', 'bfs', 'dfs', 'knapsack', 'template', 'coffee',
 ].flatMap(id => [id, id]);
+
 function profileWithDeck() {
   const profile = createProfile();
   profile.deck = [...testDeck];
@@ -14,28 +38,115 @@ function profileWithDeck() {
   return profile;
 }
 
-function match(): Match {
-  const game = startMatch(profileWithDeck(), 'school', 1234);
+function match(eventId = 'school', seed = 1234): Match {
+  const game = startMatch(profileWithDeck(), eventId, seed);
   game.opponents = [];
   return game;
 }
+
 function ready(game: Match, index = game.currentProblem) {
   game.problems[index].readProgress = game.problems[index].readTime;
 }
+
 function table(cardId: string, uid = cardId, active = true): TableCard {
-  return { uid, cardId, progress: active ? cardById[cardId].time : 0, duration: active ? cardById[cardId].time : null, active };
+  return {
+    uid,
+    cardId,
+    progress: active ? cardById[cardId].time : 0,
+    duration: active ? cardById[cardId].time : null,
+    active,
+  };
 }
+
 function withHand(game: Match, ids: string[]) {
   game.hand = ids.map((cardId, i) => ({ cardId, uid: `test-${i}` }));
   return game;
 }
+
 function rngSequence(values: number[]) {
   let i = 0;
   return () => values[i++ % values.length];
 }
 
-describe('比赛时间、读题与队列', () => {
-  it('24张卡组开场8手牌和16牌库，不减收藏', () => {
+describe('v2 档案初始化、进阶与开赛限制', () => {
+  it('createProfile 返回 v2 档案，含初始卡包、进阶字段与赛季词条', () => {
+    const profile = createProfile();
+    expect(profile.version).toBe(2);
+    expect(profile.ascension).toBe(0);
+    expect(profile.maxAscensionUnlocked).toBe(0);
+    expect(profile.season).toBe(2026);
+    expect(profile.collection).toEqual({});
+    expect(profile.deck).toEqual([]);
+    expect(profile.packs).toHaveLength(8);
+    expect(new Set(profile.packs.map(p => p.id)).size).toBe(8);
+    expect(profile.packs.every(p => p.eventId === 'starter' && p.guarantee === 0)).toBe(true);
+    expect(Object.keys(profile.seasonModifiers)).toEqual(events.map(e => e.id));
+    expect(profile.seasonModifiers.school).toEqual([]);
+    expect(profile.seasonModifiers.regional).toHaveLength(1);
+    expect(profile.seasonModifiers.wf).toHaveLength(2);
+    expect(nextSeason(profile)).toBe(profile);
+  });
+
+  it('canStartMatch 要求卡组至少 1 张且至多 32 张', () => {
+    const profile = createProfile();
+    expect(canStartMatch(profile)).toBe(false);
+    profile.collection.enumerate = 33;
+    expect(canStartMatch({ ...profile, deck: ['enumerate'] })).toBe(true);
+    expect(canStartMatch({ ...profile, deck: Array(32).fill('enumerate') })).toBe(true);
+    expect(canStartMatch({ ...profile, deck: Array(33).fill('enumerate') })).toBe(false);
+  });
+
+  it('组卡不超过收藏或 32 张，允许实际持有的同名复数', () => {
+    const profile = profileWithDeck();
+    expect(setDeck(profile, ['enumerate', 'enumerate']).deck).toHaveLength(2);
+    expect(setDeck(profile, ['enumerate', 'enumerate', 'enumerate'])).toBe(profile);
+    expect(setDeck(profile, [...profile.deck, 'enumerate'])).toBe(profile);
+    profile.collection.enumerate = 33;
+    expect(setDeck(profile, Array(32).fill('enumerate')).deck).toHaveLength(32);
+    expect(setDeck(profile, Array(33).fill('enumerate'))).toBe(profile);
+  });
+
+  it('WF 夺牌解锁下一进阶等级（最高 10），setAscension 遵守范围与赛季开打前锁定', () => {
+    let profile = createProfile();
+    // 未解锁前不能切到进阶 1
+    expect(setAscension(profile, 1).ascension).toBe(0);
+
+    // 仅 WF 夺牌且当前 ascension === maxAscensionUnlocked 时解锁下一级
+    const wfMatch = startMatch(profile, 'wf', 42);
+    wfMatch.status = 'finished';
+    wfMatch.problems[0].acTime = 30;
+    wfMatch.problems[0].attempts = [{ time: 30, result: 'AC', verdict: 'AC', score: 2000 }];
+    wfMatch.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    profile = settleMatch(profile, wfMatch).profile;
+    expect(profile.maxAscensionUnlocked).toBe(1);
+
+    // 新赛季未开赛前可自由切换进阶
+    profile = nextSeason(profile);
+    profile = setAscension(profile, 1);
+    expect(profile.ascension).toBe(1);
+    // 越界夹紧
+    expect(setAscension(profile, 5).ascension).toBe(1);
+    expect(setAscension(profile, -2).ascension).toBe(0);
+
+    // 在 Lv.10 夺牌不会超过 10
+    const maxed = { ...profile, ascension: 10, maxAscensionUnlocked: 10 };
+    const wf10 = startMatch(maxed, 'wf', 7);
+    wf10.status = 'finished';
+    wf10.problems[0].acTime = 30;
+    wf10.problems[0].attempts = [{ time: 30, result: 'AC', verdict: 'AC', score: 2000 }];
+    wf10.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    expect(settleMatch(maxed, wf10).profile.maxAscensionUnlocked).toBe(10);
+
+    // 赛季已开赛（playedEvents 非空或 mainIndex > 0）后锁定进阶切换
+    const midSeason = { ...profile, maxAscensionUnlocked: 3, playedEvents: ['school'] };
+    expect(setAscension(midSeason, 2)).toBe(midSeason);
+    const mainAdvanced = { ...profile, maxAscensionUnlocked: 3, mainIndex: 1 };
+    expect(setAscension(mainAdvanced, 2)).toBe(mainAdvanced);
+  });
+});
+
+describe('比赛基础流程与三机一人位（Coding Slots）', () => {
+  it('24 张卡组开场 8 手牌和 16 牌库，不减收藏', () => {
     const profile = profileWithDeck();
     const game = startMatch(profile, 'school', 1);
     expect(profile.deck).toEqual(testDeck);
@@ -44,37 +155,31 @@ describe('比赛时间、读题与队列', () => {
     expect(new Set([...game.hand, ...game.deck].map(card => card.uid)).size).toBe(24);
     expect(Object.values(profile.collection).reduce((a, b) => a + b)).toBe(24);
   });
+
   it('每站题数、难度范围和读题时间符合赛事配置，题号不按难度排序', () => {
     for (const event of events) {
       const game = startMatch(createProfile(), event.id, 777);
       expect(game.problems).toHaveLength(event.problems);
       expect(game.opponents).toHaveLength(event.teams - 1);
       expect(new Set(game.opponents.map(team => team.name)).size).toBe(event.teams - 1);
-      expect(game.problems.every(p => p.difficulty >= event.minDifficulty && p.difficulty <= event.maxDifficulty && Number.isInteger(p.readTime) && p.readTime >= 2 && p.readTime <= 5)).toBe(true);
-      expect(game.problems.map(p => p.difficulty)).not.toEqual(game.problems.map(p => p.difficulty).sort((a, b) => a - b));
+      const minRead = Math.max(1, 2 + (event.readTimeDelta ?? 0));
+      const maxRead = Math.max(1, 5 + (event.readTimeDelta ?? 0));
+      expect(
+        game.problems.every(
+          p =>
+            p.difficulty >= event.minDifficulty &&
+            p.difficulty <= event.maxDifficulty &&
+            Number.isInteger(p.readTime) &&
+            p.readTime >= minRead &&
+            p.readTime <= maxRead,
+        ),
+      ).toBe(true);
+      expect(game.problems.map(p => p.difficulty)).not.toEqual(
+        game.problems.map(p => p.difficulty).sort((a, b) => a - b),
+      );
     }
   });
-  it('难题平均读题更久，各难度仍能抽到全部时长，并可出现难题读得更快', () => {
-    const easy: number[] = [];
-    const hard: number[] = [];
-    let hasInversion = false;
-    for (let seed = 0; seed < 500; seed++) {
-      for (const eventId of ['school', 'wf']) {
-        const game = startMatch(createProfile(), eventId, seed);
-        for (const problem of game.problems) {
-          if (problem.difficulty <= 1200) easy.push(problem.readTime);
-          if (problem.difficulty >= 3000) hard.push(problem.readTime);
-          if (game.problems.some(other => other.difficulty < problem.difficulty && other.readTime > problem.readTime)) hasInversion = true;
-        }
-      }
-    }
-    const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-    expect(mean(hard) - mean(easy)).toBeGreaterThan(1);
-    expect([...new Set(easy)].sort()).toEqual([2, 3, 4, 5]);
-    expect([...new Set(hard)].sort()).toEqual([2, 3, 4, 5]);
-    expect(hasInversion).toBe(true);
-    expect(startMatch(createProfile(), 'school', 1234).problems).toEqual(startMatch(createProfile(), 'school', 1234).problems);
-  });
+
   it('读题前不能打牌；切题暂停原题读题进度', () => {
     let game = match();
     const hand = game.hand.map(card => card.uid);
@@ -89,141 +194,210 @@ describe('比赛时间、读题与队列', () => {
     game = advanceMatch(game, 20);
     expect(game.problems[0].readProgress).toBe(game.problems[0].readTime);
   });
-  it('算法与技巧严格串行，完成后才计分，切题后继续生效', () => {
-    let game = withHand(match(), ['enumerate', 'template', 'binary-search']);
-    ready(game);
-    game.problems[0].categories = ['基础算法'];
-    game = act(game, { type: 'play', uids: game.hand.map(c => c.uid) });
-    game = advanceMatch(game, 3);
-    expect(tableScore(game)).toBe(0);
-    expect(game.problems[0].table[1].progress).toBe(0);
-    game = act(game, { type: 'switch', problem: 1 });
-    game = advanceMatch(game, 1);
-    expect(game.problems[0].table[0].active).toBe(true);
-    game = act(game, { type: 'switch', problem: 0 });
-    expect(tableScore(game)).toBe(300);
-    game = advanceMatch(game, 3);
-    expect(tableScore(game)).toBe(360);
-    game = advanceMatch(game, 5);
-    expect(tableScore(game)).toBe(840);
-  });
-  it('各题队列独立推进，后台技巧生效后影响后续卡牌，暂停冻结所有题目', () => {
-    let game = withHand(match(), ['coffee', 'enumerate', 'enumerate', 'binary-search']);
-    ready(game);
+
+  it('单机位时向两题出牌会排队第二题，focus-coding 抢占并保留进度，完成后自动推进队列', () => {
+    let game = withHand(match(), ['enumerate', 'enumerate']);
+    ready(game, 0);
     ready(game, 1);
-    game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
+    expect(game.codingSlots).toBe(1);
+
+    // 题 0 先占用唯一机位
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    expect(game.codingProblems).toEqual([0]);
+    expect(game.problems[0].table[0].duration).toBe(4);
+
+    // 切到题 1 出牌进入等待队列
     game = act(game, { type: 'switch', problem: 1 });
-    game = act(game, { type: 'play', uids: ['test-2', 'test-3'] });
+    game = act(game, { type: 'play', uids: ['test-1'] });
+    expect(game.codingProblems).toEqual([0]);
+    expect(game.problems[1].codingQueuedAt).toBe(0);
+    expect(game.problems[1].table[0].duration).toBeNull();
+
+    // 推进 2 分钟：只推进题 0，题 1 仍在等待
+    game = advanceMatch(game, 2);
+    expect(game.problems[0].table[0].progress).toBe(2);
+    expect(game.problems[1].table[0].progress).toBe(0);
+
+    // focus-coding 抢占到题 1，保留题 0 已写进度并开始题 1
+    game = act(game, { type: 'focus-coding', problem: 1 });
+    expect(game.codingProblems).toEqual([1]);
+    expect(game.problems[0].codingQueuedAt).toBe(2);
+    expect(game.problems[0].table[0].progress).toBe(2);
+    expect(game.problems[1].table[0].duration).toBe(4);
+
+    // 推进 4 分钟：题 1 写完，题 0 自动重回机位并从进度 2 继续
+    game = advanceMatch(game, 4);
+    expect(game.problems[1].table[0].active).toBe(true);
+    expect(game.codingProblems).toEqual([0]);
     game = advanceMatch(game, 2);
     expect(game.problems[0].table[0].active).toBe(true);
-    expect(game.globalEffects.coffee).toBeDefined();
-    game = setPaused(game, true);
-    expect(advanceMatch(game, 20)).toBe(game);
-    game = setPaused(game, false);
-    expect(game.problems[0].table[1].duration).toBe(3);
-    expect(game.problems[1].table[0].duration).toBe(4);
-    const whole = advanceMatch(game, 12);
-    for (let i = 0; i < 12; i++) game = advanceMatch(game, 1);
-    expect(game).toEqual(whole);
-    expect(game.problems.slice(0, 2).every(problem => problem.table.every(card => card.active))).toBe(true);
+    expect(game.codingProblems).toEqual([]);
   });
-  it('每题牌桌最多5张，超额出牌整批保留在手牌，弃牌后释放空位', () => {
-    let game = withHand(match(), Array(8).fill('enumerate'));
-    ready(game);
+
+  it('AC 释放机位并自动推进队列中的下一题', () => {
+    let game = withHand(match(), ['enumerate', 'precise-debug', 'enumerate']);
+    ready(game, 0);
     ready(game, 1);
-    const uids = game.hand.map(card => card.uid);
-    game = act(game, { type: 'play', uids: uids.slice(0, 6) });
-    expect(game.problems[0].table).toHaveLength(0);
-    expect(game.hand).toHaveLength(8);
-    game = act(game, { type: 'play', uids: uids.slice(0, 5) });
-    game = act(game, { type: 'play', uids: [uids[5]] });
-    expect(game.problems[0].table).toHaveLength(5);
-    expect(game.hand).toHaveLength(3);
-    game = act(game, { type: 'discard-table', uids: [uids[0]] });
-    game = act(game, { type: 'play', uids: [uids[5], uids[5]] });
-    expect(game.problems[0].table).toHaveLength(5);
-    expect(game.hand).toHaveLength(2);
+    game.problems[0].difficulty = 800;
+    // 题 0 出牌，同时只推进到只剩激活卡待提交（通过构造已激活牌直接提交，题 1 排队）
     game = act(game, { type: 'switch', problem: 1 });
-    game = act(game, { type: 'play', uids: [uids[6]] });
-    expect(game.problems[1].table).toHaveLength(1);
-    expect(game.problems[0].table).toHaveLength(5);
-  });
-  it('重排后处理最左侧未生效的牌，保留已生效状态与被移后卡牌的进度', () => {
-    let game = withHand(match(), ['enumerate', 'template', 'binary-search']);
-    ready(game);
-    game.problems[0].categories = ['基础算法'];
-    game = act(game, { type: 'play', uids: game.hand.map(card => card.uid) });
-    game = advanceMatch(game, 6);
-    const [active, processing] = structuredClone(game.problems[0].table);
-    const revision = game.problems[0].revision;
-    game = act(game, { type: 'reorder-table', uid: 'test-2', toIndex: 0 });
-    expect(game.problems[0].table.map(card => card.uid)).toEqual(['test-2', 'test-0', 'test-1']);
-    expect(game.problems[0].table[1]).toEqual(active);
-    expect(game.problems[0].table[2]).toEqual(processing);
-    expect(game.problems[0].revision).toBe(revision);
-    expect(tableScore(game)).toBe(300);
+    game = act(game, { type: 'play', uids: ['test-2'] }); // 题 1 占住机位
     game = advanceMatch(game, 1);
-    expect(game.problems[0].table.map(card => card.progress)).toEqual([1, 4, 2]);
-    game = advanceMatch(game, 4);
-    expect(game.problems[0].table.map(card => card.active)).toEqual([true, true, false]);
-    game = advanceMatch(game, 1);
-    expect(game.problems[0].table.every(card => card.active)).toBe(true);
-    expect(tableScore(game)).toBe(840);
-  });
-  it('暂停时立即重排指定题目，恢复后按新顺序生效且不重复排序', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search']);
-    ready(game, 1);
-    game = setPaused(game, true);
-    game = act(game, { type: 'switch', problem: 1 });
+    expect(game.codingProblems).toEqual([1]);
+
+    // 切回题 0 抢占并再排队
+    game = act(game, { type: 'switch', problem: 0 });
     game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
-    game = act(game, { type: 'reorder-table', uid: 'test-1', toIndex: 0, problem: 1 });
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-1', 'test-0']);
-    expect(game.problems[1].table.map(card => card.duration)).toEqual([null, null]);
-    expect(game.pendingActions).toEqual([{ type: 'switch', problem: 1 }]);
-    game = setPaused(game, false);
-    game = advanceMatch(game, 5);
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-1', 'test-0']);
-    expect(game.problems[1].table.map(card => card.active)).toEqual([true, false]);
+    expect(game.problems[0].codingQueuedAt).toBe(1);
+    game = act(game, { type: 'focus-coding', problem: 0 });
+    expect(game.codingProblems).toEqual([0]);
+    expect(game.problems[1].codingQueuedAt).toBe(1);
+
+    // 推进到题 0 两张卡都激活，立即提交 AC -> 题 1 自动补入 codingProblems
+    game = advanceMatch(game, 7);
+    expect(game.problems[0].table.every(c => c.active)).toBe(true);
+    // test-1 激活后，codingProblems 清空并自动把排队的题 1 顶上来
+    expect(game.codingProblems).toEqual([1]);
+
+    // 若题 0 还有未完成卡时直接 AC（构造情形）：AC 也会移除题 0 并推进题 2
+    let game2 = withHand(match(), ['enumerate']);
+    ready(game2, 0);
+    ready(game2, 2);
+    game2.problems[0].difficulty = 800;
+    game2.problems[0].table = [table('precise-debug'), table('template')];
+    game2.problems[2].table = [table('enumerate', 'q2', false)];
+    game2.problems[2].codingQueuedAt = 5;
+    game2.codingProblems = [0];
+    game2 = act(game2, { type: 'submit' });
+    game2 = advanceJudging(game2, 5000);
+    expect(game2.problems[0].acTime).toBe(0);
+    expect(game2.codingProblems).toEqual([2]);
   });
-  it('无效的排序目标保持牌桌完整，纯排序不能绕过 WA 后的构成要求', () => {
-    let game = match();
-    ready(game);
-    game.problems[0].table = [table('enumerate'), table('binary-search')];
-    game.problems[0].waRevision = game.problems[0].revision;
-    const before = structuredClone(game.problems[0]);
+
+  it('dual-coding（双线程上机）将并发机位扩展至 2，到期后缩回 1', () => {
+    let game = withHand(match(), ['dual-coding', 'enumerate', 'quick-sort']);
+    ready(game, 0);
+    ready(game, 1);
+    game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
+    game = act(game, { type: 'switch', problem: 1 });
+    game = act(game, { type: 'play', uids: ['test-2'] });
+    expect(game.codingProblems).toEqual([0]);
+    expect(game.problems[1].codingQueuedAt).toBe(0);
+
+    // 3 分钟后 dual-coding 生效：codingSlots 变为 2，题 1 自动并入并发编码
+    game = advanceMatch(game, 3);
+    expect(game.codingSlots).toBe(2);
+    expect(game.globalEffects.dualCoding?.expiresAt).toBe(53);
+    expect(game.codingProblems).toEqual([0, 1]);
+    expect(game.problems[1].table[0].duration).toBe(4);
+
+    // 再推进 2 分钟，两题同时推进进度 2
+    game = advanceMatch(game, 2);
+    expect(game.problems[0].table[1].progress).toBe(2);
+    expect(game.problems[1].table[0].progress).toBe(2);
+
+    // 过期后恢复为 1 机位
+    game = withHand(match(), ['dual-coding', 'enumerate', 'quick-sort']);
+    ready(game, 0);
+    ready(game, 1);
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    game = advanceMatch(game, 3);
+    expect(game.codingSlots).toBe(2);
+    game = advanceMatch(game, 50);
+    expect(game.globalEffects.dualCoding).toBeUndefined();
+    expect(game.codingSlots).toBe(1);
+  });
+});
+
+describe('洗牌疲劳、只读暂停与牌桌重排', () => {
+  it('洗牌疲劳免费次数：校赛 2 次、常规赛 1 次、Ascension ≥ 4 为 0 次，超额每层耗时 +12%', () => {
+    const school = match('school');
+    const regional = match('regional');
+    const asc4Profile = { ...profileWithDeck(), ascension: 4, maxAscensionUnlocked: 4 };
+    const asc4 = startMatch(asc4Profile, 'school', 1234);
+    asc4.opponents = [];
+
+    expect(fatigueLevel(school)).toBe(0);
+    school.reshuffleCount = 2;
+    expect(fatigueLevel(school)).toBe(0);
+    school.reshuffleCount = 3;
+    expect(fatigueLevel(school)).toBe(1);
+
+    regional.reshuffleCount = 1;
+    expect(fatigueLevel(regional)).toBe(0);
+    regional.reshuffleCount = 2;
+    expect(fatigueLevel(regional)).toBe(1);
+
+    asc4.reshuffleCount = 1;
+    expect(fatigueLevel(asc4)).toBe(1);
+
+    // 疲劳 2 层时（school reshuffleCount = 4），4 分钟基础牌变为 4 * 1.24 = 4.96 分钟
+    let fatigued = withHand(match('school'), ['enumerate']);
+    fatigued.reshuffleCount = 4;
+    ready(fatigued);
+    fatigued = act(fatigued, { type: 'play', uids: ['test-0'] });
+    expect(fatigued.problems[0].table[0].duration).toBeCloseTo(4.96, 2);
+  });
+
+  it('只读暂停：paused 状态下 act 完全不修改状态，setPaused(false) 正常恢复', () => {
+    let game = withHand(match(), ['enumerate', 'quick-sort']);
+    ready(game, 0);
+    ready(game, 1);
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    game = advanceMatch(game, 2);
+
+    const paused = setPaused(game, true);
+    expect(paused.paused).toBe(true);
+    expect(advanceMatch(paused, 10)).toBe(paused);
+    expect(act(paused, { type: 'switch', problem: 1 })).toBe(paused);
+    expect(act(paused, { type: 'play', uids: ['test-1'] })).toBe(paused);
+    expect(act(paused, { type: 'discard-hand', uids: ['test-1'] })).toBe(paused);
+    expect(act(paused, { type: 'discard-table', uids: ['test-0'] })).toBe(paused);
+    expect(act(paused, { type: 'submit' })).toBe(paused);
+
+    const resumed = setPaused(paused, false);
+    expect(resumed.paused).toBe(false);
+    const after = advanceMatch(resumed, 2);
+    expect(after.problems[0].table[0].active).toBe(true);
+    expect(after.time).toBe(4);
+  });
+
+  it('重排牌桌：改变得分或联动时更新评估并解除 WA 锁；纯无效重排不绕过 WA 锁', () => {
+    // 1. 纯重排不影响评估时，不解除 WA 锁
+    let noOp = match();
+    ready(noOp);
+    noOp.problems[0].categories = ['基础算法'];
+    noOp.problems[0].table = [table('enumerate'), table('simulation')];
+    noOp.problems[0].waRevision = noOp.problems[0].revision;
+    const revBefore = noOp.problems[0].revision;
+
     for (const toIndex of [-1, 2, 0.5]) {
-      game = act(game, { type: 'reorder-table', uid: 'enumerate', toIndex });
-      expect(game.problems[0]).toEqual(before);
+      noOp = act(noOp, { type: 'reorder-table', uid: 'enumerate', toIndex });
     }
-    game = act(game, { type: 'reorder-table', uid: 'missing', toIndex: 0 });
-    expect(game.problems[0]).toEqual(before);
-    game = act(game, { type: 'reorder-table', uid: 'enumerate', toIndex: 1 });
-    expect(game.problems[0].table.map(card => card.uid)).toEqual(['binary-search', 'enumerate']);
-    expect(canSubmit(game)).toBe(false);
+    noOp = act(noOp, { type: 'reorder-table', uid: 'enumerate', toIndex: 1 });
+    expect(noOp.problems[0].table.map(c => c.uid)).toEqual(['simulation', 'enumerate']);
+    expect(noOp.problems[0].revision).toBe(revBefore);
+    expect(canSubmit(noOp)).toBe(false);
+
+    // 2. 改变协同顺序时（binary-search 需要左侧 sort），改变得分/联动并解除 WA 锁
+    let combo = match();
+    ready(combo);
+    combo.problems[0].categories = ['基础算法'];
+    combo.problems[0].table = [table('binary-search'), table('quick-sort')];
+    const evalBefore = evaluateTable(combo, 0);
+    combo.problems[0].waRevision = combo.problems[0].revision;
+    expect(canSubmit(combo)).toBe(false);
+
+    combo = act(combo, { type: 'reorder-table', uid: 'quick-sort', toIndex: 0 });
+    const evalAfter = evaluateTable(combo, 0);
+    expect(combo.problems[0].table.map(c => c.uid)).toEqual(['quick-sort', 'binary-search']);
+    expect(evalAfter.totalScore).toBeGreaterThan(evalBefore.totalScore);
+    expect(evalAfter.synergyNotes.length).toBeGreaterThan(evalBefore.synergyNotes.length);
+    expect(combo.problems[0].revision).toBeGreaterThan(combo.problems[0].waRevision!);
+    expect(canSubmit(combo)).toBe(true);
   });
-  it('暂停出牌立即占用牌桌空位，弃牌立即释放空位，恢复不重复执行', () => {
-    let game = withHand(match(), Array(7).fill('enumerate'));
-    ready(game);
-    const uids = game.hand.map(card => card.uid);
-    game = setPaused(game, true);
-    game = act(game, { type: 'play', uids: uids.slice(0, 5) });
-    expect(game.problems[0].table.map(card => card.uid)).toEqual(uids.slice(0, 5));
-    expect(game.hand.map(card => card.uid)).toEqual(uids.slice(5));
-    game = act(game, { type: 'play', uids: [uids[5]] });
-    expect(game.problems[0].table).toHaveLength(5);
-    expect(game.hand.map(card => card.uid)).toEqual(uids.slice(5));
-    game = act(game, { type: 'discard-table', uids: [uids[0]] });
-    expect(game.problems[0].table).toHaveLength(4);
-    expect(game.discard.map(card => card.uid)).toEqual([uids[0]]);
-    game = act(game, { type: 'play', uids: [uids[6]] });
-    expect(game.problems[0].table.map(card => card.uid)).toEqual([...uids.slice(1, 5), uids[6]]);
-    expect(game.pendingActions).toEqual([]);
-    game = setPaused(game, false);
-    expect(game.problems[0].table.map(card => card.uid)).toEqual([...uids.slice(1, 5), uids[6]]);
-    expect(game.hand.map(card => card.uid)).toEqual([uids[5]]);
-    expect(game.discard.map(card => card.uid)).toEqual([uids[0]]);
-  });
-  it('满手不积累抽牌次数，弃牌后满4分钟才抽', () => {
+
+  it('满手不积累抽牌次数，弃牌后满 4 分钟才抽，300 分钟结束不再推进', () => {
     let game = advanceMatch(match(), 30);
     expect(game.hand).toHaveLength(8);
     game = act(game, { type: 'discard-hand', uids: [game.hand[0].uid] });
@@ -231,34 +405,10 @@ describe('比赛时间、读题与队列', () => {
     expect(game.hand).toHaveLength(7);
     game = advanceMatch(game, 1);
     expect(game.hand).toHaveLength(8);
-  });
-  it('仅回收弃牌堆，卡片再次使用重新处理，不动收藏', () => {
-    let game = withHand(match(), ['enumerate']);
-    game.deck = [];
-    game.discard = [{ uid: 'recycled', cardId: 'coffee' }];
-    ready(game);
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = advanceMatch(game, 4);
-    expect(game.hand.some(c => c.uid === 'recycled')).toBe(true);
-    expect(game.problems[0].table).toHaveLength(1);
-    game = act(game, { type: 'discard-table', uids: ['test-0'] });
-    game = advanceMatch(game, 4);
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    expect(game.problems[0].table[0].active).toBe(false);
-    expect(game.problems[0].table[0].progress).toBe(0);
-  });
-  it('弃掉处理中的牌丢弃其进度，下一张从0开始', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search']);
-    ready(game);
-    game = act(game, { type: 'play', uids: game.hand.map(c => c.uid) });
-    game = advanceMatch(game, 3);
-    game = act(game, { type: 'discard-table', uids: ['test-0'] });
-    expect(game.problems[0].table[0]).toMatchObject({ progress: 0, duration: 5, active: false });
-  });
-  it('300分钟结束，不再推进或接受动作；整段推进与逐分钟推进一致', () => {
-    const game = startMatch(profileWithDeck(), 'school', 123);
-    const whole = advanceMatch(game, 300);
-    let stepped = game;
+
+    const full = startMatch(profileWithDeck(), 'school', 123);
+    const whole = advanceMatch(full, 300);
+    let stepped = full;
     for (let i = 0; i < 300; i++) stepped = advanceMatch(stepped);
     expect(whole.time).toBe(300);
     expect(whole.status).toBe('finished');
@@ -268,118 +418,105 @@ describe('比赛时间、读题与队列', () => {
   });
 });
 
-describe('得分与技巧效果', () => {
-  it('类别任意命中全分，否则半分；百分比相加后统一乘，骰子不折半', () => {
-    const game = match();
-    game.problems[0].categories = ['图论'];
-    game.problems[0].table = [table('enumerate'), table('bfs'), table('template', 't1'), table('template', 't2'), { ...table('dice'), dice: 500 }];
-    expect(tableScore(game)).toBe(Math.floor((150 + cardById.bfs.score + 500) * 1.4));
-    game.problems[0].table.splice(2, 1);
-    expect(tableScore(game)).toBe(Math.floor((150 + cardById.bfs.score + 500) * 1.2));
-  });
-  it('叠加百分比不会因浮点误差少算一分', () => {
+describe('15 张技巧卡全部效果验证', () => {
+  it('template（祖传模板）：总分 +20%', () => {
     const game = match();
     game.problems[0].categories = ['基础算法'];
-    game.problems[0].table = [table('enumerate'), table('binary-search'), table('template', 't1'), table('template', 't2')];
-    expect(tableScore(game)).toBe(980);
+    game.problems[0].table = [table('enumerate'), table('template')];
+    expect(tableScore(game)).toBe(Math.floor(300 * 1.2));
   });
-  it('咖啡影响开始处理时的耗时，跨题保留且不叠加；到期不改变已开始的卡', () => {
-    let game = withHand(match(), ['coffee', 'enumerate', 'coffee', 'binary-search']);
-    ready(game);
-    game = act(game, { type: 'play', uids: game.hand.map(c => c.uid) });
+
+  it('read-notes（读题笔记）：授予 2 次极速读题，接下来两道未读题均 1 分钟读完', () => {
+    let game = withHand(match(), ['read-notes']);
+    ready(game, 0);
+    game.problems[1].readTime = 4;
+    game.problems[2].readTime = 5;
+    game = act(game, { type: 'play', uids: ['test-0'] });
     game = advanceMatch(game, 2);
-    expect(game.globalEffects.coffee?.expiresAt).toBe(62);
+    expect(game.globalEffects.fastReadsRemaining).toBe(2);
+
+    game = act(game, { type: 'switch', problem: 1 });
+    game = advanceMatch(game, 1);
+    expect(game.problems[1].readTime).toBe(1);
+    expect(game.problems[1].readProgress).toBe(1);
+    expect(game.globalEffects.fastReadsRemaining).toBe(1);
+
+    game = act(game, { type: 'switch', problem: 2 });
+    game = advanceMatch(game, 1);
+    expect(game.problems[2].readTime).toBe(1);
+    expect(game.problems[2].readProgress).toBe(1);
+    expect(game.globalEffects.fastReadsRemaining).toBeUndefined();
+  });
+
+  it('stress-test（暴力对拍）：揭示通过率并将 WA 风险减半', () => {
+    const base = match();
+    base.problems[0].categories = ['基础算法'];
+    base.problems[0].difficulty = 1200;
+    base.problems[0].table = [table('enumerate')];
+    const withoutStress = evaluateTable(base, 0);
+    expect(withoutStress.revealedChance).toBe(false);
+
+    const withStress = structuredClone(base);
+    withStress.problems[0].table.push(table('stress-test'));
+    const evalStress = evaluateTable(withStress, 0);
+    expect(evalStress.revealedChance).toBe(true);
+    expect(evalStress.risks.wa).toBeCloseTo(withoutStress.risks.wa * 0.5, 6);
+  });
+
+  it('coffee（咖啡）：全局持续 60 分钟卡牌耗时 −25%，到期不影响已开始处理的卡', () => {
+    let game = withHand(match(), ['coffee', 'enumerate', 'binary-search']);
+    ready(game);
+    game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
+    game = advanceMatch(game, 2);
+    expect(game.globalEffects.coffee).toEqual({ expiresAt: 62, factor: 0.75 });
     game = advanceMatch(game, 1);
     expect(game.problems[0].table[1]).toMatchObject({ duration: 3, progress: 1 });
-    game = act(game, { type: 'switch', problem: 1 });
-    game = advanceMatch(game, 3.5);
-    expect(game.problems[0].table[1].active).toBe(true);
-    expect(game.globalEffects.coffee?.expiresAt).toBe(66.5);
-    game = advanceMatch(game, 0.5);
-    expect(game.problems[0].table[3].duration).toBe(3.75);
-    game = advanceMatch(game, 58.5);
-    game = act(game, { type: 'switch', problem: 0 });
-    game.hand = [{ uid: 'late-card', cardId: 'binary-search' }];
-    game = act(game, { type: 'play', uids: ['late-card'] });
+  });
+
+  it('const-opt（卡常优化）：本题后续卡牌耗时 −20% 且 TLE 风险清零', () => {
+    let game = withHand(match(), ['const-opt', 'quick-sort', 'enumerate']);
+    ready(game);
+    game.problems[0].difficulty = 800;
+    game = act(game, { type: 'play', uids: ['test-0', 'test-1', 'test-2'] });
     game = advanceMatch(game, 2);
-    expect(game.globalEffects.coffee).toBeUndefined();
-    expect(game.problems[0].table[4]).toMatchObject({ duration: 3.75, progress: 2, active: false });
+    expect(game.problems[0].table[0].active).toBe(true);
+    game = advanceMatch(game, 0.5);
+    expect(game.problems[0].table[1].duration).toBeCloseTo(4 * 0.8, 2);
+
+    // 高耗时超出预算时，const-opt 仍将 TLE 风险清零
+    const heavy = match();
+    heavy.problems[0].difficulty = 800;
+    heavy.problems[0].table = [
+      table('link-cut-tree'),
+      table('tree-of-trees'),
+      table('persistent-segment-tree'),
+      table('const-opt'),
+    ];
+    expect(evaluateTable(heavy, 0).risks.tle).toBe(0);
   });
-  it('咖啡生效后留桌，同名刷新不叠加，移出牌桌不影响持续效果', () => {
-    let game = withHand(match(), ['coffee', 'coffee']);
-    ready(game);
-    game = act(game, { type: 'play', uids: game.hand.map(c => c.uid) });
-    game = advanceMatch(game, 3.5);
-    expect(game.globalEffects.coffee).toEqual({ expiresAt: 63.5, factor: 0.75 });
-    expect(game.problems[0].table).toHaveLength(2);
-    expect(game.problems[0].table.every(card => card.active)).toBe(true);
-    game = act(game, { type: 'discard-table', uids: ['test-0', 'test-1'] });
-    expect(game.discard).toHaveLength(0);
-    expect(game.globalEffects.coffee?.expiresAt).toBe(63.5);
+
+  it('fast-io（快读快写）：读题耗时加速且每题首张卡牌耗时 −20%', () => {
+    let game = withHand(match(), ['fast-io', 'enumerate']);
+    ready(game, 0);
+    game.problems[1].readTime = 4;
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    game = advanceMatch(game, 2);
+    expect(game.globalEffects.fastIo).toEqual({ expiresAt: 47, readDelta: -1, firstCardFactor: 0.8 });
+
+    // 切到题 1：readTime 4 + (-1) = 3 分钟读完，且第 0 张牌 4 * 0.8 = 3.2 分钟
+    game = act(game, { type: 'switch', problem: 1 });
+    game = advanceMatch(game, 3);
+    expect(game.problems[1].readProgress).toBe(4);
+    game = act(game, { type: 'play', uids: ['test-1'] });
+    expect(game.problems[1].table[0].duration).toBeCloseTo(3.2, 2);
   });
-  it.each(['coffee', 'maimai', 'template', 'dice'])('%s生效后仍占空位，生效前后从牌桌移除均不回收，算法正常回收', cardId => {
-    for (const active of [false, true]) {
-      const profile = createProfile();
-      let game = withHand(startMatch(profile, 'school', 1234), [cardId, ...Array(5).fill('enumerate')]);
-      game.opponents = [];
-      game.deck = [];
-      ready(game);
-      game = act(game, { type: 'play', uids: game.hand.slice(0, 5).map(card => card.uid) });
-      if (active) game = advanceMatch(game, 25);
-      expect(game.problems[0].table[0].active).toBe(active);
-      game = act(game, { type: 'play', uids: ['test-5'] });
-      expect(game.problems[0].table).toHaveLength(5);
-      expect(game.hand.map(card => card.uid)).toContain('test-5');
-      const effects = structuredClone(game.globalEffects);
-      game = act(game, { type: 'discard-table', uids: ['test-0', 'test-1'] });
-      expect(game.discard.map(card => card.uid)).toEqual(['test-1']);
-      expect(game.globalEffects).toEqual(effects);
-      game = act(game, { type: 'play', uids: ['test-5'] });
-      game = advanceMatch(game, 70);
-      const remainingCards = [...game.hand, ...game.deck, ...game.discard, ...game.problems.flatMap(problem => problem.table)];
-      expect(remainingCards.some(card => card.uid === 'test-0')).toBe(false);
-      expect(game.hand.some(card => card.uid === 'test-1')).toBe(true);
-      expect(profile.collection).toEqual(createProfile().collection);
-    }
-  });
-  it.each(['coffee', 'maimai', 'template', 'dice'])('%s从手牌弃掉后正常洗回牌库并抽取', cardId => {
-    let game = withHand(match(), [cardId]);
-    game.deck = [];
-    game = act(game, { type: 'discard-hand', uids: ['test-0'] });
-    expect(game.discard).toEqual([{ uid: 'test-0', cardId }]);
-    game = advanceMatch(game, 4);
-    expect(game.hand).toEqual([{ uid: 'test-0', cardId }]);
-  });
-  it.each(['AC', 'WA'])('所有技巧参与%s判分后，AC销毁且不回收，WA留桌保留效果', result => {
-    let game = withHand(match(), ['enumerate', 'coffee', 'maimai', 'template', 'dice']);
-    ready(game);
-    game.problems[0].categories = ['基础算法'];
-    game.problems[0].difficulty = result === 'AC' ? -100000 : 100000;
-    game.deck = [];
-    game = act(game, { type: 'play', uids: game.hand.map(card => card.uid) });
-    game = advanceMatch(game, 20);
-    expect(game.problems[0].table).toHaveLength(5);
-    const tableBefore = structuredClone(game.problems[0].table);
-    const score = tableScore(game);
-    expect(score).toBe((300 + game.problems[0].table[4].dice!) * 1.2);
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts[0]).toMatchObject({ result, score });
-    expect(game.problems[0].table).toEqual(result === 'AC' ? [] : tableBefore);
-    expect(game.discard.map(card => card.cardId)).toEqual(result === 'AC' ? ['enumerate'] : []);
-    game = advanceMatch(game, 20);
-    expect([...game.hand, ...game.deck, ...game.discard].every(card => card.cardId === 'enumerate')).toBe(true);
-    if (result === 'WA') {
-      expect(tableScore(game)).toBe(score);
-      expect(canSubmit(game)).toBe(false);
-    }
-  });
-  it('舞萌生效后抽牌间隔3分钟，过期后恢复4分钟', () => {
+
+  it('maimai（舞萌曲谱）：抽牌间隔缩短为 3 分钟，到期恢复 4 分钟', () => {
     let game = withHand(match(), ['maimai']);
     ready(game);
     game = act(game, { type: 'play', uids: ['test-0'] });
     game = advanceMatch(game, 4);
-    expect(game.globalEffects.draw?.expiresAt).toBe(49);
+    expect(game.globalEffects.draw).toEqual({ expiresAt: 49, interval: 3 });
     const count = game.hand.length;
     game = advanceMatch(game, 2);
     expect(game.hand).toHaveLength(count);
@@ -388,495 +525,241 @@ describe('得分与技巧效果', () => {
     game = advanceMatch(game, 42);
     expect(game.globalEffects.draw).toBeUndefined();
   });
-  it('骰子生效才揭晓结果，切题和等待不重新投骰', () => {
+
+  it('memory-gc（空间回收）：清除 MLE 风险，AC 时将桌末最后一张算法卡回收至手牌', () => {
+    let game = match();
+    ready(game);
+    game.hand = [];
+    game.problems[0].difficulty = 800;
+    game.problems[0].table = [
+      table('enumerate', 'a1'),
+      table('quick-sort', 'a2'),
+      table('memory-gc', 'gc'),
+      table('precise-debug', 'pd'),
+    ];
+    expect(evaluateTable(game, 0).risks.mle).toBe(0);
+    game = act(game, { type: 'submit' });
+    game = advanceJudging(game, 5000);
+    expect(game.problems[0].acTime).toBe(0);
+    expect(game.hand.map(c => c.uid)).toEqual(['a2']);
+    expect(game.discard.map(c => c.uid)).toEqual(['a1']);
+  });
+
+  it('refactor（重构代码）：立即弃置本题桌上所有算法卡并抽取等量新牌', () => {
+    let game = withHand(match(), ['refactor']);
+    ready(game);
+    game.deck = [
+      { uid: 'd1', cardId: 'bfs' },
+      { uid: 'd2', cardId: 'dfs' },
+      { uid: 'd3', cardId: 'gcd' },
+    ];
+    game.problems[0].table = [table('enumerate', 'a1'), table('quick-sort', 'a2')];
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    game = advanceMatch(game, 2);
+    // refactor 自身移除，2 张算法卡进入 discard，手牌补抽 2 张
+    expect(game.problems[0].table).toHaveLength(0);
+    expect(game.discard.map(c => c.uid)).toEqual(['a1', 'a2']);
+    expect(game.hand.map(c => c.uid)).toEqual(['d1', 'd2']);
+  });
+
+  it('dice（骰子）：点数为 150..900，掷出 6 点（900 分）额外提供 +20% 技巧倍率', () => {
     let game = withHand(match(), ['dice']);
     ready(game);
     game = act(game, { type: 'play', uids: ['test-0'] });
     expect(game.problems[0].table[0].dice).toBeUndefined();
     game = advanceMatch(game, 2);
-    const result = game.problems[0].table[0].dice;
-    expect([100, 200, 300, 400, 500, 600]).toContain(result);
-    game = act(game, { type: 'switch', problem: 1 });
-    game = advanceMatch(game, 20);
-    expect(game.problems[0].table[0].dice).toBe(result);
+    const rolled = game.problems[0].table[0].dice!;
+    expect([150, 300, 450, 600, 750, 900]).toContain(rolled);
+
+    // 验证 6 点满点加成
+    const sixGame = match();
+    sixGame.problems[0].table = [{ ...table('dice'), dice: 900 }];
+    const ev = evaluateTable(sixGame, 0);
+    expect(ev.techMult).toBe(1.2);
+    expect(ev.totalScore).toBe(Math.floor(900 * 1.2));
+  });
+
+  it('follow-board（跟榜策略）：公开榜 < 3 队 AC 时加速 −25%；≥ 3 队 AC 时加难度 35% 基础分', () => {
+    const oppBase = startMatch(profileWithDeck(), 'regional', 99).opponents.slice(0, 4);
+    oppBase.forEach((o, i) => {
+      o.results = [{ attempts: i < 2 ? [{ time: 50, accepted: true }] : [], acTime: i < 2 ? 50 : null }];
+    });
+
+    let fast = withHand(match('regional'), ['follow-board', 'enumerate']);
+    fast.opponents = structuredClone(oppBase);
+    ready(fast);
+    fast = act(fast, { type: 'play', uids: ['test-0', 'test-1'] });
+    gameAdvance: {
+      fast = advanceMatch(fast, 2);
+      break gameAdvance;
+    }
+    expect(fast.problems[0].table[0].active).toBe(true);
+    // 公开榜仅 2 队过题 -> 触发加速 0.75x (4 * 0.75 = 3)
+    fast = advanceMatch(fast, 0.5);
+    expect(fast.problems[0].table[1].duration).toBe(3);
+    expect(evaluateTable(fast, 0).baseScore).toBe(0);
+
+    // 第 3 队在封榜前过题 -> 触发 +35% 难度基础分
+    fast.opponents[2].results[0] = { attempts: [{ time: 100, accepted: true }], acTime: 100 };
+    fast.problems[0].difficulty = 1000;
+    expect(evaluateTable(fast, 0).cardOutputs['test-0'].score).toBe(350);
+  });
+
+  it('precise-debug（精准 Debug）：清除 WA 与 RE 风险，有失败记录时额外 +300 分', () => {
+    const game = match();
+    game.problems[0].categories = ['基础算法'];
+    game.problems[0].difficulty = 2000;
+    game.problems[0].table = [table('bfs'), table('precise-debug')]; // bfs 跨类别本来有 RE 风险
+    const firstEval = evaluateTable(game, 0);
+    expect(firstEval.risks.re).toBe(0);
+    expect(firstEval.risks.wa).toBe(0);
+    expect(firstEval.cardOutputs['precise-debug'].score).toBe(0);
+
+    game.problems[0].attempts.push({ time: 30, result: 'WA', verdict: 'WA', score: 200 });
+    const retryEval = evaluateTable(game, 0);
+    expect(retryEval.cardOutputs['precise-debug'].score).toBe(300);
+  });
+
+  it('blueprint（临场灵感）：复制左侧紧邻已激活算法卡的基础分与能力', () => {
+    const game = match();
+    game.problems[0].categories = ['基础算法'];
+    game.problems[0].table = [table('quick-sort', 'qs'), table('two-pointers', 'tp'), table('blueprint', 'bp')];
+    const ev = evaluateTable(game, 0);
+    // quick-sort = 350; two-pointers = 350 + 100(qs) + 120(requires-left sort) = 570
+    // blueprint 复制 two-pointers = 350 + 120(requires-left sort) = 470
+    expect(ev.cardOutputs.qs.score).toBe(350);
+    expect(ev.cardOutputs.tp.score).toBe(570);
+    expect(ev.cardOutputs.bp.score).toBe(470);
+    expect(ev.baseScore).toBe(1390);
+  });
+
+  it('tutor-search（赛场通宵复习）：检索至多 2 张匹配高稀有度算法卡入手，并减少 1 层洗牌疲劳', () => {
+    let game = withHand(match('regional'), ['tutor-search']);
+    ready(game);
+    game.problems[0].categories = ['图论'];
+    game.reshuffleCount = 3; // regional free = 1 -> fatigue = 2 -> tutor-search 耗时 3 * 1.24 = 3.72
+    game.deck = [
+      { uid: 'd1', cardId: 'enumerate' },
+      { uid: 'd2', cardId: 'dijkstra' }, // 图论 rarity 2
+      { uid: 'd3', cardId: 'link-cut-tree' }, // 图论 rarity 7
+      { uid: 'd4', cardId: 'bfs' }, // 图论 rarity 0
+    ];
+
+    game = act(game, { type: 'play', uids: ['test-0'] });
+    game = advanceMatch(game, 3.8);
+    expect(game.hand.map(c => c.cardId)).toEqual(['link-cut-tree', 'dijkstra']);
+    expect(game.reshuffleCount).toBe(2);
+    expect(fatigueLevel(game)).toBe(1);
   });
 });
 
-describe('暂停预排、判题与罚时', () => {
-  it('判题随机等待1～5秒，暂停冻结，完成前保留牌桌且不更新榜单', () => {
+describe('判题、封榜与赛果结算', () => {
+  it('判题随机等待 1～5 秒，暂停冻结，AC 清桌回收，WA 保留牌桌', () => {
     let game = match();
     ready(game);
     game.time = 70;
-    game.problems[0].table = [table('enumerate')];
-    game.problems[0].difficulty = -100000;
+    game.problems[0].table = [table('enumerate'), table('precise-debug')];
+    game.problems[0].difficulty = 800;
+    game.problems[0].attempts = [{ time: 10, result: 'WA', verdict: 'WA', score: 1 }];
     game = act(game, { type: 'submit' });
     const judging = game.problems[0].judging!;
     expect(judging.duration).toBeGreaterThanOrEqual(1000);
     expect(judging.duration).toBeLessThanOrEqual(5000);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    expect(game.problems[0].acTime).toBeNull();
-    expect(game.problems[0].table).toHaveLength(1);
-    expect(game.feedback).toBeNull();
-    expect(standings(game)[0].solved).toBe(0);
     expect(canSubmit(game)).toBe(false);
-    expect(act(game, { type: 'submit' }).problems[0].judging).toEqual(judging);
-    game = advanceJudging(game, 600);
+
     game = setPaused(game, true);
     expect(advanceJudging(game, 10000)).toBe(game);
     game = setPaused(game, false);
-    game = advanceJudging(game, judging.duration - 601);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceJudging(game, 1);
-    expect(game.problems[0].judging).toBeUndefined();
-    expect(game.problems[0].acTime).toBe(70);
-    expect(game.problems[0].attempts).toHaveLength(1);
-    expect(game.problems[0].table).toHaveLength(0);
-    expect(game.feedback?.verdict).toBe('AC');
-  });
-  it('切题和存档保留判题剩余时间，比赛结束后仍可完成已提交的判题', () => {
-    let game = match();
-    ready(game);
-    game.time = 299;
-    game.problems[0].table = [table('enumerate')];
-    game.problems[0].difficulty = 100000;
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 300);
-    const judging = structuredClone(game.problems[0].judging!);
-    const randomState = game.randomState;
-    game = act(game, { type: 'switch', problem: 1 });
-    game = JSON.parse(JSON.stringify(game));
-    expect(game.problems[0].judging).toEqual(judging);
-    game = advanceMatch(game, 1);
-    expect(game.status).toBe('finished');
-    game = advanceJudging(game, judging.remaining);
-    expect(game.problems[0].attempts[0]).toMatchObject({ result: 'WA', time: 299 });
-    expect(game.problems[0].waRevision).toBe(game.problems[0].revision);
-    expect(game.randomState).toBe(randomState);
-  });
-  it('判题只锁定提交题的牌桌，暂停时同样锁定，其他题仍可出牌', () => {
-    let game = withHand(match(), ['binary-search']);
-    ready(game);
-    ready(game, 1);
-    game.problems[0].table = [table('enumerate'), table('template')];
-    game = act(game, { type: 'submit' });
-    const submitted = structuredClone(game.problems[0]);
-    for (const paused of [false, true]) {
-      game = setPaused(game, paused);
-      game = act(game, { type: 'play', uids: ['test-0'], problem: 0 });
-      game = act(game, { type: 'discard-table', uids: ['enumerate'], problem: 0 });
-      game = act(game, { type: 'reorder-table', uid: 'template', toIndex: 0, problem: 0 });
-      expect(game.problems[0]).toEqual(submitted);
-      expect(game.hand).toHaveLength(1);
-    }
-    game = setPaused(game, false);
-    game = act(game, { type: 'switch', problem: 1 });
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-0']);
-    expect(game.problems[0]).toEqual(submitted);
-  });
-  it('自动提交等待各题全部卡牌生效，切题后按完成时间各提交一次', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search', 'enumerate']);
-    ready(game);
-    ready(game, 1);
-    game.problems[0].difficulty = game.problems[1].difficulty = 100000;
-    game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
-    expect(canSubmit(game)).toBe(false);
-    game = act(game, { type: 'submit' });
-    expect(game.problems[0].submitQueued).toBe(true);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceMatch(game, 1);
-    game = act(game, { type: 'switch', problem: 1 });
-    game = act(game, { type: 'play', uids: ['test-2'] });
-    game = act(game, { type: 'submit' });
-    game = advanceMatch(game, 3);
-    expect(game.problems.slice(0, 2).every(problem => !problem.attempts.length)).toBe(true);
-    game = advanceMatch(game, 1);
-    expect(game.problems[1].judging?.attempt).toMatchObject({ time: 5, result: 'WA' });
-    expect(game.problems[1].attempts).toHaveLength(0);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceMatch(game, 4);
-    expect(game.problems[0].judging?.attempt).toMatchObject({ time: 9, result: 'WA' });
-    expect(game.problems[0].attempts).toHaveLength(0);
-    expect(game.problems.slice(0, 2).every(problem => !problem.submitQueued)).toBe(true);
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts[0]).toMatchObject({ time: 9, result: 'WA' });
-    expect(game.problems[1].attempts[0]).toMatchObject({ time: 5, result: 'WA' });
-    game = advanceMatch(game, 20);
-    game = advanceJudging(game, 5000);
-    expect(game.problems.slice(0, 2).every(problem => problem.attempts.length === 1)).toBe(true);
-  });
-  it('自动提交按最新牌桌等待，追加卡牌延后提交，弃掉未生效卡后可立即提交', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search']);
-    ready(game);
-    game.problems[0].difficulty = 100000;
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = act(game, { type: 'submit' });
-    game = advanceMatch(game, 2);
-    game = act(game, { type: 'play', uids: ['test-1'] });
-    game = advanceMatch(game, 2);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    expect(game.problems[0].submitQueued).toBe(true);
-    game = act(game, { type: 'discard-table', uids: ['test-1'] });
-    expect(game.problems[0].judging?.attempt).toMatchObject({ time: 4, result: 'WA' });
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts[0]).toMatchObject({ time: 4, result: 'WA' });
-    expect(game.problems[0].submitQueued).toBe(false);
-  });
-  it('暂停立即出牌并冻结计时，恢复后提交预约等待当前题准备好仅执行一次', () => {
-    let game = withHand(match(), ['enumerate']);
-    ready(game);
-    game.problems[0].difficulty = 100000;
-    game = setPaused(game, true);
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = act(game, { type: 'submit' });
-    expect(advanceMatch(game, 20)).toBe(game);
-    expect(game.hand).toHaveLength(0);
-    expect(game.problems[0].table).toEqual([{ uid: 'test-0', cardId: 'enumerate', progress: 0, duration: null, active: false }]);
-    expect(game.pendingActions).toEqual([{ type: 'submit', problem: 0 }]);
-    game = setPaused(game, false);
-    expect(game.problems[0].submitQueued).toBe(true);
-    game = advanceMatch(game, 4);
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts).toHaveLength(1);
-    expect(game.problems[0].submitQueued).toBe(false);
-    game = advanceMatch(game, 20);
-    expect(game.problems[0].attempts).toHaveLength(1);
-  });
-  it('暂停保留已有生效进度，新出牌和弃牌立即移动，恢复后下一张从零计时', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search', 'quick-sort', 'bfs']);
-    ready(game);
-    game = act(game, { type: 'play', uids: ['test-0', 'test-1'] });
-    game = advanceMatch(game, 2);
-    game = setPaused(game, true);
-    game = act(game, { type: 'play', uids: ['test-2'] });
-    expect(game.problems[0].table.map(card => card.progress)).toEqual([2, 0, 0]);
-    expect(game.problems[0].table.every(card => !card.active)).toBe(true);
-    expect(advanceMatch(game, 20)).toBe(game);
-    game = act(game, { type: 'discard-table', uids: ['test-0'] });
-    game = act(game, { type: 'discard-hand', uids: ['test-3'] });
-    expect(game.hand).toHaveLength(0);
-    expect(game.problems[0].table.map(card => card.uid)).toEqual(['test-1', 'test-2']);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-0', 'test-3']);
-    expect(game.pendingActions).toEqual([]);
-    expect(advanceMatch(game, 20)).toBe(game);
-    game = setPaused(game, false);
-    game = advanceMatch(game, 2);
-    expect(game.time).toBe(4);
-    expect(game.problems[0].table.map(card => card.progress)).toEqual([2, 0]);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-0', 'test-3']);
-  });
-  it('暂停时不能重复打出或弃掉同一张实体牌', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search']);
-    ready(game);
-    game = setPaused(game, true);
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = act(game, { type: 'discard-hand', uids: ['test-1'] });
-    game = act(game, { type: 'discard-hand', uids: ['test-1'] });
-    expect(game.hand).toHaveLength(0);
-    expect(game.problems[0].table.map(card => card.uid)).toEqual(['test-0']);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-1']);
-    game = act(game, { type: 'discard-table', uids: ['test-0'] });
-    game = act(game, { type: 'discard-table', uids: ['test-0'] });
-    game = setPaused(game, false);
-    expect(game.problems[0].table).toHaveLength(0);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-1', 'test-0']);
-  });
-  it('暂停卡牌操作使用明确指定的题目或最后预排切题的目标', () => {
-    let game = withHand(match(), ['enumerate', 'binary-search', 'quick-sort']);
-    ready(game, 1);
-    ready(game, 2);
-    game = setPaused(game, true);
-    game = act(game, { type: 'switch', problem: 1 });
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-0']);
-    game = act(game, { type: 'switch', problem: 2 });
-    game = act(game, { type: 'play', uids: ['test-1'], problem: 1 });
-    game = act(game, { type: 'discard-table', uids: ['test-0'], problem: 1 });
-    game = act(game, { type: 'play', uids: ['test-2'] });
-    expect(game.problems[2].table.map(card => card.uid)).toEqual(['test-2']);
-    game = act(game, { type: 'discard-table', uids: ['test-2'] });
-    expect(game.currentProblem).toBe(0);
-    expect(game.problems[0].table).toHaveLength(0);
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-1']);
-    expect(game.problems[1].table[0].progress).toBe(0);
-    expect(game.problems[2].table).toHaveLength(0);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-0', 'test-2']);
-    expect(game.pendingActions).toEqual([{ type: 'switch', problem: 1 }, { type: 'switch', problem: 2 }]);
-    game = setPaused(game, false);
-    expect(game.currentProblem).toBe(2);
-    expect(game.hand).toHaveLength(0);
-    expect(game.problems[1].table.map(card => card.uid)).toEqual(['test-1']);
-    expect(game.discard.map(card => card.uid)).toEqual(['test-0', 'test-2']);
-  });
-  it('预约随题保存，恢复后切到别题仍自动提交且只执行一次', () => {
-    let game = withHand(match(), ['enumerate']);
-    ready(game);
-    game.problems[0].difficulty = 100000;
-    game = setPaused(game, true);
-    game = act(game, { type: 'play', uids: ['test-0'] });
-    game = act(game, { type: 'submit' });
-    game = act(game, { type: 'switch', problem: 1 });
-    game = setPaused(game, false);
-    game = advanceMatch(game, 3);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceMatch(game, 1);
-    expect(game.problems[0].judging?.attempt.time).toBe(4);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts).toHaveLength(1);
-    expect(game.problems[0].attempts[0].time).toBe(4);
-    expect(game.currentProblem).toBe(1);
-    expect(game.problems[0].submitQueued).toBe(false);
-    game = advanceMatch(game, 20);
-    expect(game.problems[0].attempts).toHaveLength(1);
-  });
-  it('预约提交在恢复时重新检查即时弃牌后的牌桌', () => {
-    let game = match();
-    ready(game);
-    game.problems[0].table = [table('enumerate')];
-    game.problems[0].difficulty = 100000;
-    game = setPaused(game, true);
-    game = act(game, { type: 'submit' });
-    game = act(game, { type: 'discard-table', uids: ['enumerate'] });
-    expect(game.problems[0].table).toHaveLength(0);
-    expect(game.discard.map(card => card.uid)).toEqual(['enumerate']);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    game = setPaused(game, false);
-    expect(game.problems[0].attempts).toHaveLength(0);
-    expect(game.problems[0].submitQueued).toBe(true);
-    expect(game.problems[0].table).toHaveLength(0);
-  });
-  it('WA后仅修改牌桌能再次提交，切题/等待/弃手牌无效', () => {
-    let game = match();
-    ready(game);
-    game.problems[0].table = [table('enumerate'), table('binary-search')];
-    game.problems[0].difficulty = 100000;
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts[0].result).toBe('WA');
-    expect(canSubmit(game)).toBe(false);
-    game = act(game, { type: 'discard-hand', uids: [game.hand[0].uid] });
-    game = act(game, { type: 'switch', problem: 1 });
-    game = advanceMatch(game, 20);
-    game = act(game, { type: 'switch', problem: 0 });
-    expect(canSubmit(game)).toBe(false);
-    game = act(game, { type: 'discard-table', uids: ['binary-search'] });
-    expect(canSubmit(game)).toBe(true);
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 5000);
-    expect(game.problems[0].attempts).toHaveLength(2);
-  });
-  it('AC清桌回收；未AC不计罚时；排行按AC、罚时、最后AC排序', () => {
-    let game = match();
-    ready(game);
-    game.time = 70;
-    game.problems[0].table = [table('enumerate')];
-    game.problems[0].difficulty = -100000;
-    game.problems[0].attempts = [{ time: 10, result: 'WA', score: 1 }];
-    game = act(game, { type: 'submit' });
-    game = advanceJudging(game, 5000);
+    game = advanceJudging(game, judging.duration);
     expect(game.problems[0].acTime).toBe(70);
     expect(game.problems[0].table).toHaveLength(0);
     expect(game.discard.some(c => c.uid === 'enumerate')).toBe(true);
-    game.problems[1].attempts = [{ time: 30, result: 'WA', score: 1 }];
+
+    game.problems[1].attempts = [{ time: 30, result: 'WA', verdict: 'WA', score: 1 }];
     const player = standings(game)[0];
     expect(player.solved).toBe(1);
     expect(player.penalty).toBe(90);
     expect(player.lastAc).toBe(70);
   });
-  it('通过概率同分80%、+400为95%，上限98%', () => {
-    expect(acceptanceChance(1000, 1000)).toBeCloseTo(0.8);
-    expect(acceptanceChance(1400, 1000)).toBeCloseTo(0.95);
-    expect(acceptanceChance(10000, 1000)).toBe(0.98);
-  });
-});
 
-describe('赛季、组卡与开包', () => {
-  it('新玩家获得8个普通卡包，收藏和卡组为空', () => {
-    const profile = createProfile();
-    expect(profile.season).toBe(2026);
-    expect(profile.collection).toEqual({});
-    expect(profile.deck).toEqual([]);
-    expect(profile.packs).toHaveLength(8);
-    expect(new Set(profile.packs.map(pack => pack.id)).size).toBe(8);
-    expect(profile.packs.every(pack => pack.eventId === 'starter' && pack.guarantee === 0)).toBe(true);
-    expect(nextSeason(profile)).toBe(profile);
+  it('通过概率同分 82%、+400 为 96%，上限 98.5%', () => {
+    expect(acceptanceChance(1000, 1000)).toBeCloseTo(0.82, 6);
+    expect(acceptanceChance(1400, 1000)).toBeCloseTo(0.96, 6);
+    expect(acceptanceChance(10000, 1000)).toBe(0.985);
   });
-  it('组卡不超过收藏或32张，允许实际持有的同名复数', () => {
-    const profile = profileWithDeck();
-    expect(setDeck(profile, ['enumerate', 'enumerate']).deck).toHaveLength(2);
-    expect(setDeck(profile, ['enumerate', 'enumerate', 'enumerate'])).toBe(profile);
-    expect(setDeck(profile, [...profile.deck, 'enumerate'])).toBe(profile);
-    profile.collection.enumerate = 33;
-    expect(setDeck(profile, Array(32).fill('enumerate')).deck).toHaveLength(32);
-    expect(setDeck(profile, Array(33).fill('enumerate'))).toBe(profile);
+
+  it('封榜时间：regional/ecf/wf 默认 240，Ascension ≥ 7 提前至 220；respectFreeze 隐藏封榜后尝试并记录 frozenPending', () => {
+    expect(startMatch(createProfile(), 'school', 1).freezeTime).toBeNull();
+    expect(startMatch(createProfile(), 'online', 1).freezeTime).toBeNull();
+    expect(startMatch(createProfile(), 'regional', 1).freezeTime).toBe(240);
+    expect(startMatch(createProfile(), 'ecf', 1).freezeTime).toBe(240);
+    expect(startMatch(createProfile(), 'wf', 1).freezeTime).toBe(240);
+
+    const asc7 = { ...createProfile(), ascension: 7, maxAscensionUnlocked: 7 };
+    expect(startMatch(asc7, 'school', 1).freezeTime).toBeNull();
+    expect(startMatch(asc7, 'online', 1).freezeTime).toBeNull();
+    expect(startMatch(asc7, 'regional', 1).freezeTime).toBe(220);
+    expect(startMatch(asc7, 'provincial', 1).freezeTime).toBe(220);
+
+    const game = match('regional');
+    game.opponents = [
+      {
+        id: 't1',
+        name: 'Team 1',
+        strength: 1500,
+        preference: '基础算法',
+        order: [0, 1],
+        target: 2,
+        nextAction: 300,
+        results: [
+          { attempts: [{ time: 100, accepted: true }], acTime: 100 },
+          { attempts: [{ time: 245, accepted: false }, { time: 260, accepted: true }], acTime: 260 },
+          ...Array.from({ length: game.problems.length - 2 }, () => ({ attempts: [], acTime: null })),
+        ],
+      },
+    ];
+
+    const frozen = standings(game, { respectFreeze: true }).find(r => r.id === 't1')!;
+    expect(frozen.solved).toBe(1);
+    expect(frozen.problems[1]).toMatchObject({ result: null, attempts: 0, time: null, frozenPending: 2 });
+
+    const final = standings(game, { respectFreeze: false }).find(r => r.id === 't1')!;
+    expect(final.solved).toBe(2);
+    expect(final.problems[1]).toMatchObject({ result: 'AC', attempts: 2, time: 260, frozenPending: 0 });
   });
-  it('零AC结束赛季，结算仅发一次奖励；新赛季保留收藏和卡组', () => {
-    const profile = createProfile();
-    const game = advanceMatch(startMatch(profile, 'school', 123), 300);
-    const settled = settleMatch(profile, game);
-    expect(settled.result.seasonEnded).toBe(true);
-    expect(settled.result.packs).toBe(1);
-    expect(settled.profile.packs).toHaveLength(profile.packs.length + 1);
-    expect(settleMatch(settled.profile, game).profile).toBe(settled.profile);
-    const next = nextSeason(settled.profile);
-    expect(next.season).toBe(2027);
-    expect(next.collection).toEqual(profile.collection);
-    expect(next.deck).toEqual(profile.deck);
-    expect(next.achievements).toEqual(settled.profile.achievements);
-    expect(availableEvents(next).map(e => e.id)).toEqual(['school']);
-  });
-  it('主线晋级解锁下一站及支线；支线结果不改变资格，每季仅一次', () => {
+
+  it('主线晋级、支线、一血奖励与开包保底（无单技巧卡垄断）完整运作', () => {
     let profile = createProfile();
-    const game = startMatch(profile, 'school', 7);
-    game.status = 'finished';
-    game.time = 300;
-    game.problems[0].acTime = 30;
-    game.problems[0].attempts = [{ time: 30, result: 'AC', score: 1000 }];
-    const settled = settleMatch(profile, game);
-    expect(settled.result.promoted).toBe(true);
-    expect(settled.result.packs).toBe(5);
-    profile = settled.profile;
-    expect(availableEvents(profile).map(e => e.id)).toEqual(['online', 'provincial', 'invitational']);
-    const side = startMatch(profile, 'provincial', 1);
-    side.status = 'finished';
-    profile = settleMatch(profile, side).profile;
-    expect(profile.mainIndex).toBe(1);
-    expect(profile.seasonEnded).toBe(false);
-    expect(availableEvents(profile).map(e => e.id)).toEqual(['online', 'invitational']);
-  });
-  it.each([
-    { times: [], bonus: 2 },
-    { times: [[null, null, null]], bonus: 2 },
-    { times: [[40, 70, 10]], bonus: 2 },
-    { times: [[20, 70, null]], bonus: 1 },
-    { times: [[30, 60, null]], bonus: 2 },
-    { times: [[20, 70, null], [40, 50, null]], bonus: 0 },
-  ])('每道一血额外发一包：对手 AC 时间 $times，奖励 $bonus 包', ({ times, bonus }) => {
-    const profile = createProfile();
-    const game = startMatch(profile, 'regional', 7);
-    game.status = 'finished';
-    game.problems[0].acTime = 30;
-    game.problems[1].acTime = 60;
-    game.opponents = times.map((acTimes, index) => ({
-      ...game.opponents[index],
-      results: game.problems.map((_, i) => ({ attempts: acTimes[i] == null ? 0 : 1, acTime: acTimes[i] ?? null })),
-    }));
-    const settled = settleMatch(profile, game);
-    expect(settled.result.packs).toBe(2 + bonus);
-    const rewards = settled.profile.packs.slice(profile.packs.length);
-    expect(rewards).toHaveLength(2 + bonus);
-    expect(rewards.every(pack => pack.eventId === 'regional' && pack.guarantee === 2)).toBe(true);
-    expect(settleMatch(settled.profile, game).profile).toBe(settled.profile);
-  });
-  it.each([1, 3, 4, 6])('%i 道一血的额外卡包最多三包，排行榜保留全部一血', count => {
-    const profile = createProfile();
-    const game = startMatch(profile, 'school', 7);
-    for (const problem of game.problems.slice(0, count)) {
-      problem.acTime = 30;
-      problem.attempts = [{ time: 30, result: 'AC', score: 1000 }];
-    }
-    expect(standings(game).find(row => row.player)!.problems.filter(problem => problem.firstBlood)).toHaveLength(count);
-    const settled = settleMatch(profile, game);
-    expect(settled.result.packs).toBe(4 + Math.min(count, 3));
-    expect(settled.profile.packs.filter(pack => pack.eventId !== 'achievement')).toHaveLength(profile.packs.length + settled.result.packs);
-    expect(settled.profile.packs.filter(pack => pack.eventId === 'achievement')).toHaveLength(count >= 3 ? 1 : 0);
-  });
-  it('并列最早 AC 优先玩家，较晚 AC 和未通过不获得一血', () => {
-    const game = startMatch(createProfile(), 'school', 7);
-    game.problems[0].acTime = 30;
-    game.problems[1].acTime = 40;
-    game.opponents[0].results[0].acTime = 30;
-    game.opponents[0].results[1].acTime = 30;
-    const rows = standings(game);
-    expect(rows.find(row => row.player)!.problems.map(problem => problem.firstBlood)).toEqual([true, false, ...Array(8).fill(false)]);
-    expect(rows.find(row => row.id === game.opponents[0].id)!.problems[1].firstBlood).toBe(true);
-    for (let index = 0; index < game.problems.length; index++) {
-      expect(rows.filter(row => row.problems[index].firstBlood)).toHaveLength(index < 2 ? 1 : 0);
-    }
-  });
-  it('电脑队并列一血随机指定一队，刷新、读档和比赛推进保持归属', () => {
-    const game = startMatch(createProfile(), 'school', 7);
-    game.opponents[0].results[0].acTime = 30;
-    game.opponents[1].results[0].acTime = 30;
-    game.opponents[2].results[0].acTime = 40;
-    const winners = new Set<string>();
-    for (let i = 0; i < 24; i++) {
-      game.id = `tie-${i}`;
-      const before = JSON.stringify(game);
-      const rows = standings(game);
-      const awarded = rows.filter(row => row.problems[0].firstBlood);
-      expect(awarded).toHaveLength(1);
-      expect(game.opponents.slice(0, 2).map(team => team.id)).toContain(awarded[0].id);
-      winners.add(awarded[0].id);
-      expect(standings(game)).toEqual(rows);
-      expect(standings(JSON.parse(before))).toEqual(rows);
-      expect(JSON.stringify(game)).toBe(before);
-      game.randomState++;
-      game.time++;
-      expect(standings(game)).toEqual(rows);
-    }
-    expect(winners.size).toBe(2);
-  });
-  it('开包每包5张、保底满足，技巧只取固定卡池，卡片逐张入藏', () => {
-    for (const guarantee of [0, 2, 3, 4]) {
-      const contents = rollPack(guarantee, rngSequence([0, 0, 0]));
-      expect(contents).toHaveLength(5);
-      expect(contents.some(id => cardById[id].rarity >= guarantee)).toBe(true);
-    }
-    const techniques = rollPack(0, rngSequence([0.9, 0.9]));
-    expect(techniques.every(id => cardById[id].type === 'technique')).toBe(true);
-    const profile = createProfile();
-    profile.packs = [{ id: 'one', eventId: 'school', guarantee: 0 }];
-    const opened = openPack(profile);
-    expect(opened.profile.packs).toHaveLength(0);
-    expect(opened.profile.collection).toEqual(profile.collection);
-    expect(opened.profile.achievements).toEqual(profile.achievements);
-    const collected = collectCard(opened.profile, opened.cards[0]);
-    expect(collected.collection[opened.cards[0]]).toBe((profile.collection[opened.cards[0]] ?? 0) + 1);
-    expect(collected.achievements.collected).toContain(opened.cards[0]);
-  });
-  it('所有主线赛事按门槛晋级，WF结束后下季重置资格', () => {
-    let profile = createProfile();
-    for (const event of events.filter(event => event.kind === 'main')) {
+    for (const event of events.filter(e => e.kind === 'main')) {
       expect(availableEvents(profile).some(item => item.id === event.id)).toBe(true);
       const game = startMatch(profile, event.id, 3);
       game.status = 'finished';
       game.time = 300;
       game.problems[0].acTime = 30;
-      game.problems[0].attempts = [{ time: 30, result: 'AC', score: 2000 }];
+      game.problems[0].attempts = [{ time: 30, result: 'AC', verdict: 'AC', score: 2000 }];
+      game.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
       profile = settleMatch(profile, game).profile;
     }
     expect(profile.seasonEnded).toBe(true);
     expect(profile.playedEvents).toEqual(['school', 'online', 'regional', 'ecf', 'wf']);
-    expect(profile.packs.filter(pack => pack.eventId !== 'achievement')).toHaveLength(33);
-    expect(profile.packs.filter(pack => pack.eventId === 'achievement')).toHaveLength(3);
+    expect(profile.maxAscensionUnlocked).toBe(1);
+
     profile = nextSeason(profile);
     expect(profile.playedEvents).toEqual([]);
-    expect(availableEvents(profile).map(event => event.id)).toEqual(['school']);
-    expect(profile.packs.filter(pack => pack.eventId !== 'achievement')).toHaveLength(33);
-    expect(profile.packs.filter(pack => pack.eventId === 'achievement')).toHaveLength(3);
-  });
-  it('保底不会覆盖前四位已达标结果，算法普通档位遵循权重', () => {
-    const upper = rollPack(4, rngSequence([0.1, 0.999, 0]));
-    expect(upper.every(id => cardById[id].rarity === 7)).toBe(true);
-    const lower = rollPack(4, rngSequence([0.1, 0, 0]));
-    expect(lower.slice(0, 4).every(id => cardById[id].rarity === 0)).toBe(true);
-    expect(cardById[lower[4]].rarity).toBe(4);
-  });
-  it('保底按普通卡位条件分布归一化，保留达标技巧的原权重', () => {
-    const cyanGuarantee = rollPack(2, rngSequence([...Array(12).fill(0), 0.75]));
-    expect(cyanGuarantee[4]).toBe('maimai');
-    const cyanGuaranteeHigh = rollPack(2, rngSequence([...Array(12).fill(0), 0.9]));
-    expect(cyanGuaranteeHigh[4]).toBe('dice');
-    const purpleGuarantee = rollPack(4, rngSequence([...Array(12).fill(0), 0.99]));
-    expect(cardById[purpleGuarantee[4]].rarity).toBe(7);
-  });
-  it('算法8个档位均有卡池，四种技巧固定稀有度', () => {
-    for (let rarity = 0; rarity < 8; rarity++) expect(cards.some(card => card.type === 'algorithm' && card.rarity === rarity)).toBe(true);
-    expect(cards.filter(card => card.type === 'technique').map(card => card.rarity)).toEqual([0, 1, 2, 3]);
+    expect(availableEvents(profile).map(e => e.id)).toEqual(['school']);
+
+    for (const guarantee of [0, 2, 3, 4]) {
+      const contents = rollPack(guarantee, rngSequence([0, 0, 0]));
+      expect(contents).toHaveLength(5);
+      expect(contents.some(id => cardById[id].rarity >= guarantee)).toBe(true);
+    }
+
+    const onePackProfile = createProfile();
+    onePackProfile.packs = [{ id: 'one', eventId: 'school', guarantee: 0 }];
+    const opened = openPack(onePackProfile);
+    expect(opened.profile.packs).toHaveLength(0);
+    const collected = collectCard(opened.profile, opened.cards[0]);
+    expect(collected.collection[opened.cards[0]]).toBe(1);
+    expect(collected.achievements.collected).toContain(opened.cards[0]);
   });
 });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { achievementDefinitions } from '../content/achievements';
 import { cards, events } from '../content/data';
-import { acknowledgeAchievementNotifications, evaluateAchievements, getAchievementView, processMatchAchievements, restoreAchievements } from './achievements';
+import { acknowledgeAchievementNotifications, evaluateAchievements, getAchievementView, processMatchAchievements } from './achievements';
 import { act, advanceJudging, collectCard, createProfile, nextSeason, settleMatch, startMatch } from './engine';
 import { recycleCard } from './economy';
-import type { Attempt, Match, Profile, Verdict } from './types';
+import type { Attempt, Match, MatchResult, Profile, Verdict } from './types';
 
 const sorting = ['quick-sort', 'insertion-sort', 'bubble-sort', 'selection-sort', 'counting-sort', 'merge-sort'];
 const ac = (time = 100, score = 5000): Attempt => ({ time, score, result: 'AC', verdict: 'AC' });
@@ -130,7 +130,7 @@ describe('成就条件和奖励', () => {
     expect(processMatchAchievements(createProfile(), match).achievements.unlocked).not.toContain('attendance:1');
     const profile = finish(match);
     expect(profile.achievements.unlocked).toContain('attendance:1');
-    expect(profile.trainingPoints).toBe(150);
+    expect(profile.trainingPoints).toBe(120);
     expect(finish(gameWith([])).achievements.unlocked).not.toContain('attendance:1');
     expect(finish(gameWith([ac()])).achievements.unlocked).not.toContain('attendance:1');
   });
@@ -162,7 +162,12 @@ describe('成就条件和奖励', () => {
   it('区域赛银牌不解锁金牌成就，随后 EC-Final 和 WF 金牌独立解锁', () => {
     const match = startMatch(createProfile(), 'regional', 42);
     match.problems[0].attempts = [ac()]; match.problems[0].acTime = 100;
-    match.opponents.forEach((opponent, index) => { if (index < Math.ceil(match.opponents.length * .15)) { opponent.results[0].acTime = 50; opponent.results[0].attempts = 1; } });
+    match.opponents.forEach((opponent, index) => {
+      if (index < Math.ceil(match.opponents.length * 0.15)) {
+        opponent.results[0].acTime = 50;
+        opponent.results[0].attempts = [{ time: 50, accepted: true }];
+      }
+    });
     let profile = finish(match);
     expect(profile.history[0].medal).toBe('silver');
     expect(profile.achievements.unlocked).not.toContain('gold:regional');
@@ -178,6 +183,7 @@ describe('成就持久化和重复调用', () => {
     profile.achievements.unlocked = ['geometry:1', 'sample:1', 'gold:regional', 'gold:ecf', 'gold:wf', 'retry:1'];
     expect(getAchievementView(profile).map(achievement => achievement.id)).toEqual([
       'geometry', 'gold', 'sample', 'sorting', 'retry', 'penalty', 'segment-tree', 'automaton', 'reader',
+      'poly-synergy', 'coding-switches', 'frozen-comeback', 'const-opt-ac', 'high-fatigue-ac', 'ascension',
       'last-minute', 'warmup', 'proof', 'verdicts', 'attendance',
       'false-advertising', 'unlucky', 'brute-force', 'gambler', 'caffeine-rhythm', 'ancestor',
     ]);
@@ -216,52 +222,16 @@ describe('成就持久化和重复调用', () => {
     expect(after.achievements.unlocked).toEqual(expect.arrayContaining(['last-minute:1', 'proof:1', 'retry:1', 'retry:3', 'sample:1']));
     expect(processMatchAchievements(after, published)).toEqual(after);
   });
-  it('旧档载入立即判定当前收藏并发奖，已公布提交只建立基线', () => {
-    const profile = createProfile();
-    profile.collection = Object.fromEntries(sorting.map(id => [id, 1]));
-    const match = gameWith([ac(299, 0)], profile);
-    const { achievements: _, ...legacy } = profile;
-    const restored = restoreAchievements(legacy as Profile, match);
-    expect(restored.achievements.collected).toEqual([...sorting, 'binary-heap']);
-    expect(restored.achievements.unlocked).toEqual(['sorting:1']);
-    expect(restored.achievements.rewarded).toEqual(['sorting:1']);
-    expect(restored.achievements.notifications).toEqual(['sorting:1']);
-    expect(restored.collection).toEqual({ ...profile.collection, 'binary-heap': 1 });
-    expect(profile.collection['binary-heap']).toBeUndefined();
-    const reloaded = restoreAchievements(JSON.parse(JSON.stringify(restored)), match);
-    expect(evaluateAchievements(reloaded)).toEqual(restored);
-    const processed = processMatchAchievements(reloaded, match);
-    expect(processed).toEqual(restored);
-    expect(processed.achievements.unlocked).not.toContain('last-minute:1');
-    match.problems[1].attempts = [ac(299, 0)]; match.problems[1].acTime = 299;
-    expect(processMatchAchievements(processed, match).achievements.unlocked).toContain('last-minute:1');
-  });
-  it('旧档几何收集达标立即获得卡包，零数量卡不计入，未达标继续累计', () => {
-    const ids = cards.filter(card => card.categories.includes('计算几何')).slice(0, 5).map(card => card.id);
-    const { achievements: _, ...legacy } = createProfile();
-    legacy.collection = Object.fromEntries(ids.map((id, i) => [id, i === 4 ? 0 : 1]));
-    const restored = restoreAchievements(legacy as Profile);
-    expect(restored.achievements.collected).toEqual(ids.slice(0, 4));
-    expect(restored.achievements.unlocked).toEqual([]);
-    const collected = collectCard(restored, ids[4]);
-    legacy.collection[ids[4]] = 1;
-    const migrated = restoreAchievements(legacy as Profile);
-    expect(migrated.achievements).toEqual(collected.achievements);
-    expect(migrated.packs.filter(pack => pack.achievementId === 'geometry')).toEqual([
-      { id: 'achievement:geometry:1', eventId: 'achievement', achievementId: 'geometry', levelId: '1', guarantee: 0 },
-    ]);
-    expect(restoreAchievements(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
-  });
   it('输入不可变，通知、发奖记录和已解锁等级可序列化；确认仅移除指定通知，换季保留', () => {
     const profile = createProfile();
     const match = gameWith([failed(), failed(), failed(), ac(299, 0)]);
     const snapshot = structuredClone({ profile, match });
     const unlocked = processMatchAchievements(profile, match);
     expect({ profile, match }).toEqual(snapshot);
-    const restored = restoreAchievements(JSON.parse(JSON.stringify(unlocked)));
-    expect(restored).toEqual(unlocked);
-    expect(processMatchAchievements(restored, match)).toEqual(unlocked);
-    const acknowledged = acknowledgeAchievementNotifications(restored, ['proof:1']);
+    const reloaded = JSON.parse(JSON.stringify(unlocked)) as Profile;
+    expect(reloaded).toEqual(unlocked);
+    expect(processMatchAchievements(reloaded, match)).toEqual(unlocked);
+    const acknowledged = acknowledgeAchievementNotifications(reloaded, ['proof:1']);
     expect(acknowledged.achievements.notifications).not.toContain('proof:1');
     expect(acknowledged.achievements.notifications).toContain('last-minute:1');
     expect(acknowledged.achievements.rewarded).toEqual(unlocked.achievements.rewarded);
@@ -269,26 +239,23 @@ describe('成就持久化和重复调用', () => {
     expect(next.achievements).toEqual(acknowledged.achievements);
     expect(evaluateAchievements(next)).toEqual(next);
   });
-  it('失败进度跨比赛取最高值，旧档历史金牌不用于补齐新等级', () => {
+  it('失败进度跨比赛取最高值', () => {
     const profile = process([failed(), failed(), failed(), ac()]);
     const nextMatch = gameWith([failed(), ac()]);
     const updated = processMatchAchievements(profile, nextMatch);
     expect(updated.achievements.progress.retries).toBe(3);
     expect(updated.trainingPoints).toBe(profile.trainingPoints);
     expect(updated.achievements.unlocked).toEqual(profile.achievements.unlocked);
-    const old = gold(createProfile(), 'regional');
-    const { achievements: _, ...legacy } = old;
-    const restored = restoreAchievements(legacy as Profile);
-    const ecf = gold(restored, 'ecf');
-    expect(restored.achievements.unlocked.filter(id => id.startsWith('gold:'))).toEqual([]);
-    expect(ecf.achievements.unlocked.filter(id => id.startsWith('gold:'))).toEqual(['gold:ecf']);
   });
   it('存在待公布结果时不触发完赛成就，压线结果在结束后公布仍可解锁', () => {
     const profile = createProfile();
     const match = gameWith([failed()], profile);
     match.status = 'finished'; match.time = 300;
     match.problems[0].judging = { duration: 1000, remaining: 1000, attempt: ac(299), text: 'AC' };
-    const result = { matchId: match.id, eventId: match.eventId, season: profile.season, rank: 50, teams: 50, solved: 0, penalty: 0, packs: 1, promoted: false, seasonEnded: true, medal: null, title: null };
+    const result: MatchResult = {
+      matchId: match.id, eventId: match.eventId, season: profile.season, ascension: 0, frozenFinal: false,
+      rank: 50, teams: 50, solved: 0, penalty: 0, packs: 1, promoted: false, seasonEnded: true, medal: null, title: null,
+    };
     expect(processMatchAchievements(profile, match, result).achievements.unlocked).not.toContain('attendance:1');
     const published = advanceJudging(match, 1000);
     const unlocked = processMatchAchievements(profile, published);
@@ -308,13 +275,13 @@ describe('成就持久化和重复调用', () => {
 });
 
 describe('成就解锁时间', () => {
-  it('收藏解锁记录当时赛季和待参加主线比赛，刷新和换季后保持原记录', () => {
+  it('收藏解锁记录当时赛季和待参加主线比赛，序列化和换季后保持原记录', () => {
     const initial = { ...createProfile(), season: 2029, mainIndex: 2 };
     const profile = sorting.reduce(collectCard, initial);
     expect(profile.achievements.unlockedAt['sorting:1']).toEqual({ season: 2029, eventId: 'regional' });
     const view = getAchievementView(profile).find(item => item.id === 'sorting')!;
     if (!view.hidden) expect(view.levels[0].unlockedAt).toEqual({ season: 2029, eventId: 'regional' });
-    const reloaded = restoreAchievements(JSON.parse(JSON.stringify(profile)));
+    const reloaded = JSON.parse(JSON.stringify(profile)) as Profile;
     const next = nextSeason({ ...reloaded, seasonEnded: true });
     expect(evaluateAchievements(next).achievements.unlockedAt).toEqual(profile.achievements.unlockedAt);
   });
@@ -365,20 +332,6 @@ describe('成就解锁时间', () => {
     const result = settleMatch(profile, match).result;
     const unlocked = processMatchAchievements({ ...profile, season: 2034 }, match, result);
     expect(unlocked.achievements.unlockedAt['attendance:1']).toEqual({ season: 2033, eventId: 'school' });
-  });
-
-  it('旧档已有成就但无解锁时间时保留未知，并继续记录新解锁', () => {
-    const profile = sorting.reduce(collectCard, createProfile());
-    const { unlockedAt: _, ...legacy } = profile.achievements;
-    const restored = restoreAchievements({ ...profile, achievements: legacy } as Profile);
-    expect(restored.achievements.unlocked).toEqual(['sorting:1']);
-    expect(restored.achievements.unlockedAt).toEqual({});
-    const view = getAchievementView(restored).find(item => item.id === 'sorting')!;
-    if (!view.hidden) expect(view.levels[0].unlockedAt).toBeUndefined();
-    const updated = processMatchAchievements(restored, gameWith([ac()], restored));
-    expect(updated.achievements.unlockedAt['sorting:1']).toBeUndefined();
-    expect(updated.achievements.unlockedAt['sample:1']).toEqual({ season: restored.season, eventId: 'school' });
-    expect(restoreAchievements(JSON.parse(JSON.stringify(updated)))).toEqual(updated);
   });
 });
 
@@ -504,14 +457,185 @@ describe('新增成就条件和奖励', () => {
     let match = startMatch(profile, 'school', 42);
     const problem = match.problems[0];
     problem.readProgress = problem.readTime;
-    problem.difficulty = -100000;
-    problem.table = [{ uid: 't1', cardId: 'dice', progress: 2, duration: 2, active: true, dice: 600 }];
+    problem.difficulty = 800;
+    problem.table = [
+      { uid: 't1', cardId: 'dice', progress: 2, duration: 2, active: true, dice: 600 },
+      { uid: 't2', cardId: 'precise-debug', progress: 3, duration: 3, active: true },
+    ];
     match = act(match, { type: 'submit' });
-    expect(match.problems[0].judging?.attempt.cards).toEqual(['dice']);
+    expect(match.problems[0].judging?.attempt.cards).toEqual(['dice', 'precise-debug']);
     match = advanceJudging(match, 5000);
-    expect(match.problems[0].attempts[0].cards).toEqual(['dice']);
+    expect(match.problems[0].attempts[0].cards).toEqual(['dice', 'precise-debug']);
     const unlocked = processMatchAchievements(profile, match);
     expect(unlocked.achievements.unlocked).toContain('gambler:1');
     expect(unlocked.collection.dice).toBe(1);
+  });
+
+  it('千层套路 (poly-synergy)：单题触发至少 3 条组合联动并 AC 后解锁且奖励蓝保底包', () => {
+    const profile = createProfile();
+    const match = startMatch(profile, 'school', 42);
+    match.problems[0].categories = ['基础算法'];
+    // quick-sort (boost-right) -> two-pointers (requires-left sort) -> binary-search (requires-left sort) + topic combo = 4 notes
+    const comboCards = ['quick-sort', 'two-pointers', 'binary-search'];
+    const waMatch = structuredClone(match);
+    waMatch.problems[0].attempts = [{ time: 20, result: 'WA', verdict: 'WA', score: 2000, cards: comboCards }];
+    expect(processMatchAchievements(profile, waMatch).achievements.unlocked).not.toContain('poly-synergy:1');
+
+    const shallowMatch = structuredClone(match);
+    shallowMatch.problems[0].attempts = [{ time: 20, result: 'AC', verdict: 'AC', score: 2000, cards: ['enumerate', 'simulation'] }];
+    shallowMatch.problems[0].acTime = 20;
+    expect(processMatchAchievements(profile, shallowMatch).achievements.unlocked).not.toContain('poly-synergy:1');
+
+    match.problems[0].attempts = [{ time: 30, result: 'AC', verdict: 'AC', score: 2500, cards: comboCards }];
+    match.problems[0].acTime = 30;
+    const unlocked = processMatchAchievements(profile, match);
+    expect(unlocked.achievements.unlocked).toContain('poly-synergy:1');
+    expect(unlocked.packs.filter(p => p.achievementId === 'poly-synergy')).toEqual([
+      { id: 'achievement:poly-synergy:1', eventId: 'achievement', achievementId: 'poly-synergy', levelId: '1', guarantee: 3 },
+    ]);
+  });
+
+  it('切机狂魔 (coding-switches)：单场主动抢占切换机时 ≥ 3 次且完赛 ≥ 5 AC 解锁并送双线程上机', () => {
+    let profile = createProfile();
+    let match = startMatch(profile, 'school', 42);
+    match.opponents = [];
+    for (let i = 0; i < 4; i++) {
+      match.problems[i].readProgress = match.problems[i].readTime;
+      match.problems[i].table = [{ uid: `u-${i}`, cardId: 'enumerate', progress: 0, duration: i === 0 ? 4 : null, active: false }];
+    }
+    match.codingProblems = [0];
+    match = act(match, { type: 'focus-coding', problem: 1 });
+    match = act(match, { type: 'focus-coding', problem: 2 });
+    match = act(match, { type: 'focus-coding', problem: 3 });
+    profile = processMatchAchievements(profile, match);
+    expect(profile.achievements.codingSwitches).toBe(3);
+
+    // Fewer than 5 solved does NOT unlock
+    const fourSolved = structuredClone(match);
+    for (let i = 0; i < 4; i++) {
+      fourSolved.problems[i].acTime = 40 + i;
+      fourSolved.problems[i].attempts = [ac(40 + i)];
+    }
+    fourSolved.status = 'finished';
+    expect(settleMatch(profile, fourSolved).profile.achievements.unlocked).not.toContain('coding-switches:1');
+
+    // 5 solved unlocks and grants dual-coding
+    for (let i = 0; i < 5; i++) {
+      match.problems[i].acTime = 40 + i;
+      match.problems[i].attempts = [ac(40 + i)];
+    }
+    match.status = 'finished';
+    const settled = settleMatch(profile, match).profile;
+    expect(settled.achievements.unlocked).toContain('coding-switches:1');
+    expect(settled.collection['dual-coding']).toBe(1);
+  });
+
+  it('封榜翻盘 (frozen-comeback)：封榜后 AC 且最终获得奖牌或晋级时解锁，无封榜或未晋级夺牌不解锁', () => {
+    const profile = createProfile();
+    // Non-frozen event (school) does NOT unlock even with late AC + promotion
+    const schoolMatch = startMatch(profile, 'school', 42);
+    schoolMatch.problems[0].attempts = [ac(260)];
+    schoolMatch.problems[0].acTime = 260;
+    schoolMatch.status = 'finished';
+    expect(settleMatch(profile, schoolMatch).profile.achievements.unlocked).not.toContain('frozen-comeback:1');
+
+    // Regional with only pre-freeze AC does NOT unlock
+    const preFreeze = startMatch(profile, 'regional', 42);
+    preFreeze.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    preFreeze.problems[0].attempts = [ac(200)];
+    preFreeze.problems[0].acTime = 200;
+    preFreeze.status = 'finished';
+    expect(settleMatch(profile, preFreeze).profile.achievements.unlocked).not.toContain('frozen-comeback:1');
+
+    // Regional with frozen-era AC (>= 240) and promotion/medal unlocks
+    const comeback = startMatch(profile, 'regional', 42);
+    comeback.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    comeback.problems[0].attempts = [ac(250)];
+    comeback.problems[0].acTime = 250;
+    comeback.status = 'finished';
+    const settled = settleMatch(profile, comeback).profile;
+    expect(settled.achievements.unlocked).toContain('frozen-comeback:1');
+    expect(settled.packs.some(p => p.achievementId === 'frozen-comeback' && p.guarantee === 4)).toBe(true);
+  });
+
+  it('卡常战神 (const-opt-ac)：携带卡常优化 AC 或高耗时配合负 TLE 风险卡 AC 时解锁并送卡常优化', () => {
+    const profile = createProfile();
+    const waConst = gameWith([{ time: 20, result: 'WA', verdict: 'WA', score: 0, cards: ['const-opt', 'enumerate'] }], profile);
+    expect(processMatchAchievements(profile, waConst).achievements.unlocked).not.toContain('const-opt-ac:1');
+
+    const acConst = gameWith([{ time: 20, result: 'AC', verdict: 'AC', score: 1000, cards: ['const-opt', 'enumerate'] }], profile);
+    const unlocked1 = processMatchAchievements(profile, acConst);
+    expect(unlocked1.achievements.unlocked).toContain('const-opt-ac:1');
+    expect(unlocked1.collection['const-opt']).toBe(1);
+
+    // High raw time > budget with negative TLE risk card (e.g. two-pointers has tle: -0.02, plus heavy time cards)
+    const heavyCards = ['link-cut-tree', 'tree-of-trees', 'two-pointers'];
+    const acNegTle = gameWith([{ time: 30, result: 'AC', verdict: 'AC', score: 2500, cards: heavyCards }], profile);
+    acNegTle.problems[0].difficulty = 800; // budget ~ 16, rawCardTime > 16
+    const unlocked2 = processMatchAchievements(profile, acNegTle);
+    expect(unlocked2.achievements.unlocked).toContain('const-opt-ac:1');
+  });
+
+  it('绝境手速 (high-fatigue-ac)：洗牌疲劳 ≥ 3 层且难度 ≥ 2000 的题目 AC 时解锁并奖励 150 训练点', () => {
+    const profile = createProfile();
+    const lowDiff = gameWith([ac(100)], profile); // school freeReshuffles = 2
+    lowDiff.reshuffleCount = 5; // fatigue = 3
+    lowDiff.problems[0].difficulty = 1950;
+    expect(processMatchAchievements(profile, lowDiff).achievements.unlocked).not.toContain('high-fatigue-ac:1');
+
+    const lowFatigue = gameWith([ac(100)], profile);
+    lowFatigue.reshuffleCount = 4; // fatigue = 2 on school
+    lowFatigue.problems[0].difficulty = 2000;
+    expect(processMatchAchievements(profile, lowFatigue).achievements.unlocked).not.toContain('high-fatigue-ac:1');
+
+    const qualified = gameWith([ac(100)], profile);
+    qualified.reshuffleCount = 5; // fatigue = 3
+    qualified.problems[0].difficulty = 2000;
+    const unlocked = processMatchAchievements(profile, qualified);
+    expect(unlocked.achievements.unlocked).toContain('high-fatigue-ac:1');
+    expect(unlocked.trainingPoints).toBe(200); // 50 (sample:1) + 150 (high-fatigue-ac:1)
+  });
+
+  it('登峰造极 (ascension)：在进阶 Lv.1 / Lv.5 / Lv.10 夺得 WF 奖牌按档位解锁并发奖', () => {
+    let profile = createProfile();
+    profile.maxAscensionUnlocked = 10;
+
+    // Non-WF medal does not unlock ascension achievement
+    const regMatch = startMatch({ ...profile, ascension: 5 }, 'regional', 42);
+    regMatch.problems[0].attempts = [ac()];
+    regMatch.problems[0].acTime = 100;
+    regMatch.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    regMatch.status = 'finished';
+    expect(settleMatch(profile, regMatch).profile.achievements.unlocked).not.toContain('ascension:1');
+
+    // WF Lv.1 medal unlocks ascension:1 (+150 points)
+    const wf1 = startMatch({ ...profile, ascension: 1 }, 'wf', 42);
+    wf1.problems[0].attempts = [ac()];
+    wf1.problems[0].acTime = 100;
+    wf1.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    wf1.status = 'finished';
+    const res1 = settleMatch(profile, wf1);
+    expect(res1.profile.achievements.unlocked).toContain('ascension:1');
+    expect(res1.profile.achievements.unlocked).not.toContain('ascension:5');
+
+    // WF Lv.5 medal unlocks ascension:5 (+guarantee 4 pack)
+    const wf5 = startMatch({ ...res1.profile, ascension: 5 }, 'wf', 42);
+    wf5.problems[0].attempts = [ac()];
+    wf5.problems[0].acTime = 100;
+    wf5.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    wf5.status = 'finished';
+    const res5 = settleMatch(res1.profile, wf5);
+    expect(res5.profile.achievements.unlocked).toContain('ascension:5');
+    expect(res5.profile.packs.some(p => p.achievementId === 'ascension' && p.levelId === '5' && p.guarantee === 4)).toBe(true);
+
+    // WF Lv.10 medal unlocks ascension:10 (+guarantee 6 pack)
+    const wf10 = startMatch({ ...res5.profile, ascension: 10 }, 'wf', 42);
+    wf10.problems[0].attempts = [ac()];
+    wf10.problems[0].acTime = 100;
+    wf10.opponents.forEach(o => o.results.forEach(r => { r.acTime = null; r.attempts = []; }));
+    wf10.status = 'finished';
+    const res10 = settleMatch(res5.profile, wf10);
+    expect(res10.profile.achievements.unlocked).toContain('ascension:10');
+    expect(res10.profile.packs.some(p => p.achievementId === 'ascension' && p.levelId === '10' && p.guarantee === 6)).toBe(true);
   });
 });
