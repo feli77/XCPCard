@@ -141,11 +141,15 @@ small {
   background: var(--ink);
   left: 0;
   right: 0;
+  opacity: 0;
   transform: scaleX(0);
-  transition: transform 220ms ease;
+  transition: none;
+  pointer-events: none;
 }
 .app-header nav button.nav-active:after {
+  opacity: 1;
   transform: scaleX(1);
+  transition: transform 180ms ease;
 }
 .tab-content {
   animation: tab-enter 220ms ease-out;
@@ -163,7 +167,8 @@ small {
     animation: none;
   }
   .app-header nav button,
-  .app-header nav button:after {
+  .app-header nav button:after,
+  .app-header nav button.nav-active:after {
     transition: none;
   }
 }
@@ -1355,6 +1360,12 @@ small {
 }
 .collection-search input:focus {
   border-color: var(--ink);
+}
+.collection-search input::-webkit-search-cancel-button,
+.collection-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 .collection-search input::placeholder {
   color: #9e9a8c;
