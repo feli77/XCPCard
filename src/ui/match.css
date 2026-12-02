@@ -58,9 +58,9 @@
   font-size: 21px;
 }
 .match-page {
-  --hand-card-width: clamp(120px, 10vw, 160px);
-  --table-card-width: clamp(124px, 9.8vw, 152px);
-  padding: 0 24px 12px;
+  --hand-card-width: clamp(114px, 9vw, 148px);
+  --table-card-width: clamp(108px, 8.6vw, 134px);
+  padding: 0 24px 10px;
   max-width: 1920px;
   margin: auto;
 }
@@ -74,8 +74,8 @@
   border-radius: 3px;
 }
 .match-toolbar {
-  min-height: 76px;
-  padding: 6px 0;
+  min-height: 64px;
+  padding: 4px 0;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -260,9 +260,9 @@
   display: grid;
   grid-template-columns: 200px minmax(430px, 1fr) 280px;
   gap: 16px;
-  min-height: 400px;
-  height: calc(100vh - 293px - var(--hand-card-width) * 183 / 125);
-  max-height: 600px;
+  min-height: 410px;
+  height: calc(100vh - 236px - var(--hand-card-width) * 183 / 125);
+  max-height: 640px;
 }
 .problems-panel,
 .leaderboard-panel {
@@ -413,7 +413,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 18px 11px;
+  padding: 10px 18px 9px;
   border-bottom: 1px solid #d8d4c5;
   background: #f7f5ed;
   flex-shrink: 0;
@@ -462,11 +462,27 @@
   color: #756d5b;
   margin-left: 4px;
 }
+.problem-heading-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.coding-inline-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  background: #e4ebd9;
+  border: 1px solid #a9bb93;
+  color: #4d673a;
+  border-radius: 3px;
+  white-space: nowrap;
+}
 .table-caption {
   font: 7px var(--mono);
   letter-spacing: 1px;
   color: #b5ac96;
-  margin-left: auto;
 }
 .score-strip {
   display: flex;
@@ -633,10 +649,10 @@
   align-items: safe center;
   justify-content: center;
   --table-gap: 16px;
-  padding: 15px 20px 28px;
+  padding: 16px 20px 18px;
   flex: 1;
   overflow: auto;
-  scroll-padding-top: 12px;
+  scroll-padding-top: 14px;
   min-height: 0;
 }
 .table-card-row {
@@ -660,6 +676,10 @@
   width: var(--table-card-width);
   min-width: var(--table-card-width);
   padding: 6px;
+}
+.table-cards .card-discard {
+  top: -3px;
+  right: -3px;
 }
 .table-cards .card-name {
   font-size: 11px;
@@ -692,7 +712,7 @@
   color: #b2aa95;
 }
 .table-bottom {
-  padding: 12px 17px;
+  padding: 8px 17px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1034,16 +1054,16 @@
   line-height: 1.5;
 }
 .hand-panel {
-  margin-top: 15px;
+  margin-top: 10px;
   background: #f8f6ee;
   border: 1px solid #d9d3c3;
-  padding: 13px 19px 19px;
+  padding: 10px 19px 12px;
 }
 .hand-heading {
   display: flex;
   align-items: center;
-  gap: 30px;
-  margin-bottom: 17px;
+  gap: 24px;
+  margin-bottom: 10px;
 }
 .hand-heading h3 {
   font-size: 12px;
@@ -1079,8 +1099,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 24px calc(var(--hand-card-width) + 46px) 28px;
-  min-height: 230px;
+  padding: 14px calc(var(--hand-card-width) + 46px) 22px;
+  min-height: 204px;
 }
 .hand-fan {
   display: flex;

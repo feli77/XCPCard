@@ -95,8 +95,8 @@
 }
 @media (max-height: 820px) {
   .match-page {
-    --hand-card-width: clamp(112px, 9vw, 136px);
-    --table-card-width: clamp(116px, 9vw, 136px);
+    --hand-card-width: clamp(110px, 8.8vw, 132px);
+    --table-card-width: clamp(108px, 8.6vw, 128px);
     padding-bottom: 6px;
   }
   .reading-desk {
@@ -109,7 +109,7 @@
   .match-toolbar { min-height: 54px; padding: 4px 0; gap: 12px; }
   .clock-block strong { font-size: 24px; }
   .arena {
-    height: calc(100vh - 216px - var(--hand-card-width) * 183 / 125);
+    height: calc(100vh - 208px - var(--hand-card-width) * 183 / 125);
     min-height: calc(var(--table-card-width) * 183 / 125 + 124px);
   }
   .hand-panel { margin-top: 6px; padding: 6px 14px; }
@@ -124,6 +124,6 @@
   .score-target b { font-size: 14px; }
   .coding-banner { margin: 2px 14px 0; padding: 3px 10px; font-size: 10px; }
   .table-bottom { padding: 4px 14px; }
-  .table-cards { --table-gap: 11px; padding: 8px 14px; }
+  .table-cards { --table-gap: 11px; padding: 16px 14px 12px; scroll-padding-top: 16px; }
   .empty-table { min-height: 84px; }
 }
