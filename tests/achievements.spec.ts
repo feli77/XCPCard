@@ -4,14 +4,17 @@ import { processMatchAchievements } from '../src/game/achievements';
 import { createProfile, startMatch } from '../src/game/engine';
 import type { Match, Profile } from '../src/game/types';
 import type { OpenedPack } from '../src/ui/Packs';
-import { createTestProfile } from './fixtures';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 
 async function state(page: Page): Promise<{ profile: Profile; match: Match | null }> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('xcpcard-save')!));
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), STORAGE_KEY);
 }
 async function load(page: Page, profile: Profile, match: Match | null = null, openedPack: OpenedPack | null = null) {
   await page.goto('/');
-  await page.evaluate(session => localStorage.setItem('xcpcard-save', JSON.stringify(session)), { profile, match, result: null, openedPack });
+  await page.evaluate(
+    ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+    { key: STORAGE_KEY, session: { profile, match, result: null, openedPack } },
+  );
   await page.reload();
 }
 async function fixedClock(page: Page) {
@@ -172,29 +175,27 @@ for (const verdict of ['AC', 'WA'] as const) {
   });
 }
 
-test('旧档载入立即发放收藏成就奖励，刷新不重复且不回溯旧比赛', async ({ page }) => {
+test('已解锁成就的档案载入后保留卡面与奖励，刷新不重复且不回溯旧比赛', async ({ page }) => {
   await fixedClock(page);
   const profile = createProfile();
   profile.collection = Object.fromEntries(sorting.map(id => [id, 1]));
+  profile.collection['binary-heap'] = 1;
+  profile.achievements.collected = [...sorting, 'binary-heap'];
+  profile.achievements.unlocked = ['sorting:1'];
+  profile.achievements.rewarded = ['sorting:1'];
+  profile.achievements.unlockedAt = { 'sorting:1': { season: profile.season, eventId: 'school' } };
   profile.packs = [];
   const match = startMatch(profile, 'school', 42);
   match.problems[0].attempts = [{ time: 250, result: 'AC', verdict: 'AC', score: 0 }];
   match.problems[0].acTime = 250;
-  const { achievements, ...legacy } = profile;
-  await load(page, legacy as Profile, match);
+  profile.achievements.match = { id: match.id, attempts: { [match.problems[0].id]: 1 } };
+  await load(page, profile, match);
   const restored = (await state(page)).profile;
   expect(restored.achievements.collected).toEqual([...sorting, 'binary-heap']);
   expect(restored.achievements.unlocked).toEqual(['sorting:1']);
   expect(restored.achievements.rewarded).toEqual(['sorting:1']);
-  expect(restored.achievements.notifications).toEqual(['sorting:1']);
   expect(restored.collection['binary-heap']).toBe(1);
   expect(restored.trainingPoints).toBe(0);
-  const unlocks = page.getByRole('region', { name: '成就解锁' });
-  await expect(unlocks).toContainText('排序全家桶');
-  await expect(unlocks).toContainText('二叉堆 ×1');
-  await page.reload();
-  expect((await state(page)).profile).toEqual(restored);
-  await unlocks.getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   await page.clock.runFor(1000);
   expect((await state(page)).profile.achievements.unlocked).toEqual(['sorting:1']);
@@ -204,7 +205,6 @@ test('旧档载入立即发放收藏成就奖励，刷新不重复且不回溯�
   await expect(page.getByRole('tooltip')).toContainText('已到账');
   await expect(page.getByRole('tooltip')).toContainText(`${profile.season} 赛季 · 校赛`);
   await page.reload();
-  await expect(unlocks).toHaveCount(0);
   expect((await state(page)).profile.achievements.unlocked).toEqual(['sorting:1']);
   expect((await state(page)).profile.achievements.rewarded).toEqual(['sorting:1']);
   expect((await state(page)).profile.collection['binary-heap']).toBe(1);
@@ -221,6 +221,8 @@ for (const [eventId, title, guarantee] of [['ecf', 'EC-Final', 3], ['wf', 'World
     match.problems[0].acTime = 100;
     match.opponents.forEach(opponent => opponent.results.forEach(problem => { problem.acTime = null; }));
     await load(page, profile, match);
+    await expect(page.locator('.scrollboard-modal')).toBeVisible();
+    await page.getByRole('button', { name: '查看结算 →', exact: true }).click();
     await expect(page.locator('.result-modal')).toBeVisible();
     const settled = (await state(page)).profile;
     expect(settled.history[0].medal).toBe('gold');
@@ -230,6 +232,7 @@ for (const [eventId, title, guarantee] of [['ecf', 'EC-Final', 3], ['wf', 'World
       { id: `achievement:gold:${eventId}`, eventId: 'achievement', achievementId: 'gold', levelId: eventId, guarantee },
     ]);
     await page.reload();
+    await expect(page.locator('.result-modal')).toBeVisible();
     expect((await state(page)).profile).toEqual(settled);
     await page.getByRole('button', { name: '领取卡包 →', exact: true }).click();
     const unlocks = page.getByRole('region', { name: '成就解锁' });
@@ -268,22 +271,26 @@ test('最后一发公布后结算，通知等待领取，刷新和换季保留�
   await expect(page.locator('.result-modal')).toHaveCount(0);
   expect((await state(page)).profile.achievements.unlocked).toEqual([]);
   await page.clock.runFor(1000);
-  await expect(page.locator('.result-modal')).toBeVisible();
+  await expect(page.locator('.scrollboard-modal')).toBeVisible();
   await expect.poll(async () => (await state(page)).profile.history.length).toBe(1);
   const settled = (await state(page)).profile;
   expect(settled.achievements.notifications).toEqual(expect.arrayContaining(['sample:1', 'last-minute:1', 'warmup:1', 'proof:1', 'gold:wf']));
   expect(settled.packs.filter(pack => pack.achievementId === 'gold')).toEqual([
     { id: 'achievement:gold:wf', eventId: 'achievement', achievementId: 'gold', levelId: 'wf', guarantee: 4 },
   ]);
-  expect(settled.trainingPoints).toBe(150);
+  expect(settled.trainingPoints).toBe(165);
   expect(settled.seasonEnded).toBe(true);
   await expect(page.getByRole('region', { name: '成就解锁' })).toHaveCount(0);
+  await page.getByRole('button', { name: '跳过直达终榜', exact: true }).click();
+  await page.getByRole('button', { name: '查看结算 →', exact: true }).click();
+  await expect(page.locator('.result-modal')).toBeVisible();
   await page.reload();
   await expect(page.locator('.result-modal')).toBeVisible();
   expect((await state(page)).profile).toEqual(settled);
   await page.getByRole('button', { name: '领取卡包 →', exact: true }).click();
   const unlocks = page.getByRole('region', { name: '成就解锁' });
-  await expect(unlocks.locator('.achievement-unlock')).toHaveCount(5);
+  await expect(unlocks.locator('.achievement-unlock')).toHaveCount(6);
+  await expect(unlocks).toContainText('封榜翻盘');
   await unlocks.getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
   await page.getByRole('button', { name: '大厅', exact: true }).click();
   await page.getByRole('button', { name: '开启下一季 →', exact: true }).click();
@@ -323,6 +330,7 @@ for (const width of [1440, 1040]) {
     await page.getByRole('button', { name: '成就', exact: true }).click();
     expect(await page.locator('.achievement-list > .achievement-stack').evaluateAll(stacks => stacks.map(stack => stack.getAttribute('data-achievement')))).toEqual([
       'last-minute', 'sample', 'sorting', 'geometry', 'gold', 'retry', 'penalty', 'segment-tree', 'automaton', 'reader',
+      'poly-synergy', 'coding-switches', 'frozen-comeback', 'const-opt-ac', 'high-fatigue-ac', 'ascension',
       'warmup', 'proof', 'verdicts', 'attendance', 'false-advertising', 'unlucky', 'brute-force', 'gambler', 'caffeine-rhythm', 'ancestor',
     ]);
 
@@ -457,5 +465,5 @@ test('已有成就的旧档保留卡面与奖励，解锁时间显示未记录',
   await expect(page.getByRole('tooltip')).toContainText('50 训练点 · 已到账');
   expect((await state(page)).profile.trainingPoints).toBe(profile.trainingPoints);
   await page.reload();
-  expect((await state(page)).profile.achievements.unlockedAt).toEqual({});
+  expect((await state(page)).profile.achievements.unlockedAt).toBeUndefined();
 });

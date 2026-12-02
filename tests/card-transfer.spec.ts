@@ -1,16 +1,16 @@
 import { test, expect, type Page } from '@playwright/test';
 import { startMatch } from '../src/game/engine';
 import type { Match } from '../src/game/types';
-import { createTestProfile } from './fixtures';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 
 async function load(page: Page, prepare: (match: Match) => void = () => {}) {
   const profile = createTestProfile();
   const match = startMatch(profile, 'school', 492);
   match.paused = true;
   prepare(match);
-  await page.addInitScript(session => {
-    localStorage.setItem('xcpcard-save', JSON.stringify(session));
-  }, { profile, match, result: null, openedPack: null });
+  await page.addInitScript(({ key, session }) => {
+    localStorage.setItem(key, JSON.stringify(session));
+  }, { key: STORAGE_KEY, session: { profile, match, result: null, openedPack: null } });
   await page.goto('/');
   // Freeze imperative card transfers so their two phases can be inspected separately.
   await page.evaluate(() => {
@@ -47,14 +47,15 @@ async function finish(page: Page) {
   await expect(page.locator('.card-in-transit')).toHaveCount(0);
 }
 
-for (const { count, paused } of [{ count: 1, paused: false }, { count: 3, paused: true }]) {
-  test(`${paused ? 'paused batch' : 'running single'} play smoothly moves face-up cards from the hand to their table slots`, async ({ page }) => {
+for (const { count, speedHome } of [{ count: 1, speedHome: false }, { count: 3, speedHome: true }]) {
+  test(`${speedHome ? '0.5x batch' : '1x single'} play smoothly moves face-up cards from the hand to their table slots`, async ({ page }) => {
     await page.clock.install();
     const match = await load(page, match => {
       match.problems[0].readProgress = match.problems[0].readTime;
       match.deck = [];
     });
-    if (!paused) await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+    await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+    if (speedHome) await page.getByRole('slider', { name: '比赛速度' }).press('Home');
     const uids = match.hand.slice(0, count).map(card => card.uid);
     for (const uid of uids) await page.locator(`.hand-cards [data-card-uid="${uid}"]`).click();
     await page.mouse.move(10, 100);
@@ -76,7 +77,6 @@ for (const { count, paused } of [{ count: 1, paused: false }, { count: 3, paused
       await expect(flight.locator('.card-flight-back')).toHaveCount(0);
     }
     await seek(page, 0.5);
-    if (paused) await page.screenshot({ path: 'test-results/play-midway.png', fullPage: true });
     for (const [index, uid] of uids.entries()) {
       const flight = page.locator(`.card-flight-play[data-card-uid="${uid}"]`);
       const midway = (await flight.boundingBox())!;
@@ -103,6 +103,7 @@ for (const { count, paused } of [{ count: 1, paused: false }, { count: 3, paused
 test('reduced motion plays cards immediately without flights or hidden table cards', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await load(page, match => { match.problems[0].readProgress = match.problems[0].readTime; });
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   await page.locator('.hand-card-slot .game-card').first().click();
   await page.getByRole('button', { name: '出牌 →', exact: true }).click();
   await expect(page.locator('.table-cards .game-card')).toBeVisible();
@@ -168,14 +169,15 @@ test('draw travels from the deck to the rightmost hand slot before revealing its
   await expect(page.locator('.hand-card-slot').last().locator('.game-card')).toBeVisible();
 });
 
-test('paused batch discard immediately flips in place before flying onto the left pile', async ({ page }) => {
+test('running batch discard immediately flips in place before flying onto the left pile', async ({ page }) => {
+  await page.clock.install();
   const match = await load(page);
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   const remaining = page.locator(`[data-card-slot="${match.hand[2].uid}"]`);
   const origin = (await remaining.boundingBox())!;
   await page.locator('.hand-card-slot').nth(0).locator('.game-card').click();
   await page.locator('.hand-card-slot').nth(1).locator('.game-card').click();
   await page.getByRole('button', { name: '弃牌', exact: true }).click();
-  await expect(page.getByRole('button', { name: '▶ 继续比赛', exact: true })).toBeVisible();
   await expect(page.locator('.card-flight-discard')).toHaveCount(2);
   expect((await remaining.boundingBox())!.x).toBeCloseTo(origin.x, 0);
   expect((await remaining.boundingBox())!.y).toBeCloseTo(origin.y, 0);
@@ -229,6 +231,7 @@ test('an empty deck reshuffles discard before drawing and reduced motion leaves 
 });
 
 test('adding a table card slides the existing cards aside and centers the new row', async ({ page }) => {
+  await page.clock.install();
   const match = await load(page, match => {
     const problem = match.problems[0];
     problem.readProgress = problem.readTime;
@@ -236,6 +239,7 @@ test('adding a table card slides the existing cards aside and centers the new ro
       ...card, active: false, progress: 0, duration: null,
     }));
   });
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   const remaining = page.locator(`[data-card-slot="${match.problems[0].table[0].uid}"]`);
   const origin = (await remaining.boundingBox())!;
   await page.locator('.hand-cards .game-card').first().click();
@@ -254,6 +258,7 @@ test('adding a table card slides the existing cards aside and centers the new ro
 });
 
 test('table cards slide into the gap after a discard', async ({ page }) => {
+  await page.clock.install();
   const match = await load(page, match => {
     const problem = match.problems[0];
     problem.readProgress = problem.readTime;
@@ -261,6 +266,7 @@ test('table cards slide into the gap after a discard', async ({ page }) => {
       ...card, active: false, progress: 0, duration: 10,
     }));
   });
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   const remaining = page.locator(`[data-card-slot="${match.problems[0].table[1].uid}"]`);
   const origin = (await remaining.boundingBox())!;
   await page.locator('.table-cards .card-discard').first().click();
