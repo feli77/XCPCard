@@ -1,14 +1,43 @@
 .training-page { padding: 36px 4vw; max-width: 1440px; margin: auto; }
 .training-page h2 { margin: 28px 0 16px; }
-.training-packs, .training-cards { display: grid; gap: 16px; }
+.training-mult-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.training-mult-pill strong {
+  font: 700 12px var(--mono);
+  color: #4f633e;
+}
+.training-packs, .training-cards { display: grid; gap: 18px; }
 .training-packs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .training-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.training-item { padding: 22px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.training-item {
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 11px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.training-item:hover:not(.is-purchased) {
+  border-color: #9e9a8a;
+  box-shadow: 3px 3px 0 #e0dcd0;
+}
+.training-item.is-purchased {
+  opacity: 0.72;
+  background: #f2efe5;
+}
 .training-item h3, .training-item p { margin: 0; }
 .training-item p, .training-note, .recycle-zone small { font-size: 12px; color: var(--muted); }
 .training-item .primary { margin-top: auto; width: 100%; font-size: 12px; }
 .training-item .game-card { flex-shrink: 0; }
-.training-pack-art { padding: 16px; perspective: 800px; }
+.training-pack-art { padding: 14px; perspective: 800px; }
 .training-balance { white-space: nowrap; font-size: 18px; font-weight: 700; line-height: 1; margin-right: 54px; }
 .collection-sidebar { min-width: 0; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 28px; }
 .recycle-zone { padding: 22px; text-align: center; border: 2px dashed var(--muted); }
@@ -25,11 +54,17 @@
   .training-item { padding: 16px 8px; }
 }
 
-.collection-sidebar .deck-editor { position: static; max-height: calc(100vh - 370px); }
+.collection-sidebar .deck-editor { position: static; max-height: calc(100vh - 315px); min-height: 240px; }
 .recycle-dialog::backdrop { background: #302f2a88; }
 .recycle-dialog p { margin-top: 12px; }
 
-.training-note { margin-top: 20px; }
+.training-note {
+  margin-top: 24px;
+  padding: 12px 16px;
+  border-left: 3px solid #96a47e;
+  background: #f6f3ea;
+  line-height: 1.7;
+}
 
 .training-points { display: inline-block; position: relative; padding-left: 27px; white-space: nowrap; vertical-align: baseline; font-variant-numeric: tabular-nums; }
 .training-points > span { font-family: var(--mono); }

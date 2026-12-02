@@ -2,9 +2,11 @@ import { TrainingPoints } from './TrainingPoints';
 import { useEffect, useRef, useState } from 'react';
 import { RECYCLE_POINTS } from '../game/economy';
 import type { CSSProperties } from "react";
+import { formatAbility, tagLabels } from "../content/abilities";
 import { cards, rarities } from "../content/data";
 import { uiText } from "../content/text";
-import { cardById, DECK_SIZE } from "../game/engine";
+import type { CardDefinition, Category } from "../content/types";
+import { canStartMatch, cardById, DECK_SIZE } from "../game/engine";
 import type { Profile } from "../game/types";
 import { Card } from "./Card";
 import { PixelArt } from "./PixelArt";
@@ -21,9 +23,58 @@ interface CollectionProps {
   onRemove: (cardId: string) => void;
   onAdd: (cardId: string) => void;
   onRecycle: (cardId: string) => void;
+  onRecommendDeck: () => void;
 }
 
 type CardZone = "collection" | "deck";
+
+const CATEGORIES: Category[] = [
+  "基础算法",
+  "图论",
+  "数学",
+  "DP",
+  "数据结构",
+  "字符串",
+  "计算几何",
+];
+
+const CATEGORY_SHORT: Record<Category, string> = {
+  基础算法: "基础",
+  图论: "图论",
+  数学: "数学",
+  DP: "DP",
+  数据结构: "结构",
+  字符串: "字符",
+  计算几何: "几何",
+};
+
+function matchesQuery(card: CardDefinition, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const tagText = (card.tags ?? [])
+    .map((tag) => `${tagLabels[tag]} ${tag}`)
+    .join(" ");
+  const abilityText = [
+    formatAbility(card),
+    card.abilityText ?? "",
+    card.effectText ?? "",
+  ].join(" ");
+  const haystack = `${card.name} ${card.id} ${card.categories.join(" ")} ${tagText} ${abilityText}`.toLowerCase();
+  return haystack.includes(q);
+}
+
+function getFatigueForecast(deckSize: number): { tone: "warn" | "mid" | "good"; text: string } {
+  if (deckSize === 0) {
+    return { tone: "warn", text: "尚未携带卡牌，至少保留 1 张才能开赛" };
+  }
+  if (deckSize <= 12) {
+    return { tone: "warn", text: "极简卡组：轮转极快，中后期易触发高额洗牌疲劳" };
+  }
+  if (deckSize <= 23) {
+    return { tone: "mid", text: "紧凑卡组：轮转顺畅，注意控制重洗" };
+  }
+  return { tone: "good", text: "均衡厚卡组：抗疲劳强，容错稳定" };
+}
 
 export function Collection({
   profile,
@@ -36,8 +87,10 @@ export function Collection({
   onRemove,
   onAdd,
   onRecycle,
+  onRecommendDeck,
 }: CollectionProps) {
   const [pendingRecycle, setPendingRecycle] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   useEffect(() => {
     onDialogChange(pendingRecycle !== null);
     return () => onDialogChange(false);
@@ -66,8 +119,21 @@ export function Collection({
       (rarity === null || card.rarity === rarity) &&
       (category === "全部" ||
         (category === "技巧" && card.type === "technique") ||
-        card.categories.some((c) => c === category)),
+        card.categories.some((c) => c === category)) &&
+      matchesQuery(card, query),
   );
+
+  const deckCards = profile.deck.map((id) => cardById[id]).filter(Boolean);
+  const algCount = deckCards.filter((card) => card.type === "algorithm").length;
+  const techCount = deckCards.filter((card) => card.type === "technique").length;
+  const categoryCoverage = CATEGORIES.map((cat) => ({
+    category: cat,
+    short: CATEGORY_SHORT[cat],
+    count: deckCards.filter((card) => card.categories.includes(cat)).length,
+  }));
+  const missingCount = categoryCoverage.filter((item) => item.count === 0).length;
+  const fatigue = getFatigueForecast(profile.deck.length);
+  const deckValid = canStartMatch(profile);
 
   return (
     <main className="collection-page" onClickCapture={onClickCapture} onPointerDownCapture={onPointerDownCapture}>
@@ -80,9 +146,30 @@ export function Collection({
           data-card-drop="collection"
         >
           <div className="collection-toolbar">
-            <h3>
-              全部收藏 <small>{collectionCount} 张</small>
-            </h3>
+            <div className="collection-toolbar-top">
+              <h3>
+                全部收藏 <small>{collectionCount} 张</small>
+              </h3>
+              <div className="collection-search">
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索卡牌名 / 标签 / 机制..."
+                  aria-label="搜索卡牌名称、标签或机制"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="search-clear"
+                    aria-label="清空搜索"
+                    onClick={() => setQuery("")}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="filters" role="group" aria-label="类别筛选">
               {[
                 "全部",
@@ -158,13 +245,45 @@ export function Collection({
               <h3>
                 参赛卡组 <small className="deck-count">{profile.deck.length} / {DECK_SIZE}</small>
               </h3>
-              <span>点击或拖出</span>
+              <button
+                type="button"
+                className="recommend-deck-btn"
+                disabled={collectionCount === 0}
+                onClick={onRecommendDeck}
+                title="自动从收藏中构筑兼顾类别覆盖与协同的推荐卡组"
+              >
+                一键组卡
+              </button>
             </div>
             <span
-              className={`deck-state ${profile.deck.length <= DECK_SIZE ? "valid" : ""}`}
+              className={`deck-state ${deckValid ? "valid" : ""}`}
             >
-              {profile.deck.length <= DECK_SIZE ? "■ 可以参赛" : `□ 最多携带 ${DECK_SIZE} 张`}
+              {profile.deck.length === 0
+                ? "□ 至少携带 1 张卡牌"
+                : profile.deck.length > DECK_SIZE
+                  ? `□ 最多携带 ${DECK_SIZE} 张`
+                  : "■ 可以参赛 · 点击或拖出"}
             </span>
+            <div className="deck-diagnostics">
+              <div className="diag-split">
+                <span>算法 <b>{algCount}</b> · 技巧 <b>{techCount}</b></span>
+                <span className={missingCount > 0 ? "diag-gap" : "diag-full"}>
+                  {missingCount > 0 ? `缺 ${missingCount} 类` : "7 类齐备"}
+                </span>
+              </div>
+              <div className="diag-coverage" aria-label="七类算法覆盖度">
+                {categoryCoverage.map((item) => (
+                  <span
+                    key={item.category}
+                    className={`cov-pill ${item.count === 0 ? "is-missing" : "is-covered"}`}
+                    title={`${item.category}：${item.count} 张`}
+                  >
+                    {item.short} <b>{item.count}</b>
+                  </span>
+                ))}
+              </div>
+              <p className={`diag-fatigue is-${fatigue.tone}`}>{fatigue.text}</p>
+            </div>
             <div className="deck-slots">
               {[...new Set(profile.deck)].map((id) => (
                 <button

@@ -6,14 +6,75 @@
 .title-champion, .title-runner-up, .title-third-place { color: #78618d; background: #eee7f4; }
 .result-awards { margin: 18px 0; }
 .honors-page { max-width: 1500px; margin: 0 auto; padding: 40px 4.5% 60px; }
-.honors-heading { margin-bottom: 28px; }
+.honors-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 28px;
+}
 .honors-heading h1 { margin: 8px 0 12px; }
 .honors-heading p, .highest-honor p { font-size: 12px; color: #787568; line-height: 1.8; }
+.honors-ascension-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.honors-ascension-progress strong {
+  font: 700 13px var(--mono);
+  color: var(--ink);
+}
+.honors-ascension-progress progress {
+  appearance: none;
+  width: 140px;
+  height: 5px;
+  border: 0;
+  background: #dfdacf;
+}
+.honors-ascension-progress progress::-webkit-progress-bar { background: #dfdacf; }
+.honors-ascension-progress progress::-webkit-progress-value { background: #697e55; }
+.honors-ascension-progress progress::-moz-progress-bar { background: #697e55; }
 .highest-honor { display: flex; align-items: center; gap: 36px; padding: 32px; background: linear-gradient(115deg, #f3ebd7, var(--paper) 65%); }
 .honor-illustration { display: grid; place-items: center; width: 120px; height: 120px; border: 1px solid #c8b57b; background: #f8f1dc; flex-shrink: 0; }
 .honor-illustration .pixel-art { width: 80px; height: 80px; }
-.highest-honor h2 { font-size: 28px; margin: 10px 0 16px; }
+.highest-honor h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 28px;
+  margin: 10px 0 16px;
+}
 .highest-honor p { margin-top: 12px; }
+.ascension-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  font: 700 11px var(--mono);
+  color: #3f4b32;
+  background: #e4ead9;
+  border: 1px solid #b6c5a1;
+}
+.frozen-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #53667a;
+  background: #e4ebf2;
+  border: 1px solid #b5c6d8;
+}
+.history-event-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .honor-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin: 24px 0; }
 .honor-stat { border: 1px solid currentColor; padding: 20px; display: flex; flex-direction: column; align-items: flex-start; }
 .honor-stat > span { font-size: 13px; font-weight: 700; }
