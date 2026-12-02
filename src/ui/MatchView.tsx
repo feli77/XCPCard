@@ -286,9 +286,19 @@ export function MatchView({
                 )}
               </p>
             </div>
-            <span className="table-caption">
-              PROBLEM DESK · {problem.table.length} / {match.tableLimit}
-            </span>
+            <div className="problem-heading-right">
+              {read && problem.acTime === null && waitingForCards && isCodingHere && (
+                <span
+                  className="coding-inline-pill"
+                  title={`机时生效中 (${problem.table.filter(c => c.active).length} / ${problem.table.length})`}
+                >
+                  ⌨️ 正在敲代码
+                </span>
+              )}
+              <span className="table-caption">
+                PROBLEM DESK · {problem.table.length} / {match.tableLimit}
+              </span>
+            </div>
           </div>
 
           {match.paused && (
@@ -405,33 +415,22 @@ export function MatchView({
                 </div>
               </div>
 
-              {waitingForCards && (
-                <div className={`coding-banner ${isCodingHere ? 'active' : 'queued'}`}>
-                  {isCodingHere ? (
-                    <>
-                      <span>⌨️ 正在敲代码</span>
-                      <small>
-                        机时生效中（{problem.table.filter(c => c.active).length} / {problem.table.length}）
-                      </small>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {problem.codingQueuedAt != null ? '◷ 排队等待机时中' : '当前未占用机时'}
-                      </span>
-                      <button
-                        type="button"
-                        className="focus-coding-btn"
-                        disabled={match.paused || !!judging}
-                        onClick={() => {
-                          sound('focus');
-                          onCommand({ type: 'focus-coding', problem: viewProblem });
-                        }}
-                      >
-                        ⌨️ 抢占机时上机
-                      </button>
-                    </>
-                  )}
+              {waitingForCards && !isCodingHere && (
+                <div className="coding-banner queued">
+                  <span>
+                    {problem.codingQueuedAt != null ? '◷ 排队等待机时中' : '当前未占用机时'}
+                  </span>
+                  <button
+                    type="button"
+                    className="focus-coding-btn"
+                    disabled={match.paused || !!judging}
+                    onClick={() => {
+                      sound('focus');
+                      onCommand({ type: 'focus-coding', problem: viewProblem });
+                    }}
+                  >
+                    ⌨️ 抢占机时上机
+                  </button>
                 </div>
               )}
 
