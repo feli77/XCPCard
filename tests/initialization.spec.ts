@@ -1,8 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { Profile } from '../src/game/types';
+import { STORAGE_KEY } from './fixtures';
 
 async function state(page: Page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('xcpcard-save')!) as { profile: Profile; openedPack: { revealed: number[] } | null });
+  return page.evaluate(
+    key => JSON.parse(localStorage.getItem(key)!) as { profile: Profile; openedPack: { revealed: number[] } | null },
+    STORAGE_KEY,
+  );
 }
 
 function collectionSize(profile: Profile) {
@@ -12,11 +16,16 @@ function collectionSize(profile: Profile) {
 test('new players receive eight packs and opening cards persists without granting a deck', async ({ page }) => {
   await page.goto('/');
   const initial = (await state(page)).profile;
+  expect(initial.version).toBe(2);
+  expect(initial.ascension).toBe(0);
+  expect(initial.maxAscensionUnlocked).toBe(0);
   expect(initial.collection).toEqual({});
   expect(initial.deck).toEqual([]);
   expect(initial.packs).toHaveLength(8);
   expect(new Set(initial.packs.map(pack => pack.id)).size).toBe(8);
   expect(initial.packs.every(pack => pack.guarantee === 0)).toBe(true);
+  await expect(page.getByRole('button', { name: '参加比赛' })).toBeDisabled();
+  await expect(page.locator('.ticket-bottom')).toContainText('请先开包并至少携带 1 张卡牌');
 
   await page.reload();
   expect((await state(page)).profile).toEqual(initial);
@@ -40,6 +49,8 @@ test('new players receive eight packs and opening cards persists without grantin
   await expect(page.locator('.deck-count')).toHaveText('0 / 32');
   await page.locator('.collection-cards .game-card').first().click();
   await expect(page.locator('.deck-count')).toHaveText('1 / 32');
+  await page.getByRole('button', { name: '大厅', exact: true }).click();
+  await expect(page.getByRole('button', { name: '参加比赛' })).toBeEnabled();
   const assembled = (await state(page)).profile;
   await page.reload();
   expect((await state(page)).profile).toEqual(assembled);

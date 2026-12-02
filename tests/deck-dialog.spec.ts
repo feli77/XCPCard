@@ -1,22 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
 import { cardById, startMatch } from '../src/game/engine';
 import type { Match } from '../src/game/types';
-import { createTestProfile } from './fixtures';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 
 async function load(page: Page, prepare: (match: Match) => void = () => {}) {
   const profile = createTestProfile();
   const match = startMatch(profile, 'school', 492);
   match.paused = true;
   prepare(match);
-  await page.addInitScript(session => {
-    localStorage.setItem('xcpcard-save', JSON.stringify(session));
-  }, { profile, match, result: null, openedPack: null });
+  await page.addInitScript(({ key, session }) => {
+    localStorage.setItem(key, JSON.stringify(session));
+  }, { key: STORAGE_KEY, session: { profile, match, result: null, openedPack: null } });
   await page.goto('/');
   return match;
 }
 
 async function savedMatch(page: Page): Promise<Match> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('xcpcard-save')!).match);
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)!).match, STORAGE_KEY);
 }
 
 test('deck dialog shows every remaining copy and supports mouse, keyboard and card details', async ({ page }) => {

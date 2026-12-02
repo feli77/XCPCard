@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { startMatch } from '../src/game/engine';
 import type { Match } from '../src/game/types';
-import { createTestProfile } from './fixtures';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 
-const storageKey = 'xcpcard-save';
+const storageKey = STORAGE_KEY;
 const colors = {
   AC: 'rgb(224, 232, 212)',
   WA: 'rgb(237, 217, 211)',
@@ -32,8 +32,17 @@ for (const result of ['AC', 'WA'] as const) {
     const match = startMatch(createTestProfile(), 'school', 222);
     const problem = match.problems[0];
     problem.readProgress = problem.readTime;
-    problem.difficulty = result === 'AC' ? -100000 : 100000;
-    problem.table = [{ ...match.hand.shift()!, progress: 6, duration: 6, active: true }];
+    problem.categories = ['基础算法'];
+    problem.difficulty = result === 'AC' ? 800 : 10000;
+    problem.table = result === 'AC'
+      ? [
+          { uid: 'j-1', cardId: 'const-opt', progress: 2, duration: 2, active: true },
+          { uid: 'j-2', cardId: 'precise-debug', progress: 3, duration: 3, active: true },
+        ]
+      : [
+          { uid: 'j-1', cardId: 'const-opt', progress: 2, duration: 2, active: true },
+          { uid: 'j-2', cardId: 'two-pointers', progress: 4, duration: 4, active: true },
+        ];
     await load(page, match);
     await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
     await page.getByRole('button', { name: '提交 ↵', exact: true }).click();
@@ -44,8 +53,8 @@ for (const result of ['AC', 'WA'] as const) {
     await expect(page.getByRole('button', { name: '判题中 ↵', exact: true })).toBeDisabled();
     await expect(page.locator('.judge-toast:not(.judging-toast)')).toHaveCount(0);
     expect((await state(page)).problems[0].attempts).toHaveLength(0);
-    await expect(page.locator('.table-cards .game-card')).toHaveCount(1);
-    await expect(page.locator('.table-cards .game-card')).not.toHaveAttribute('data-draggable');
+    await expect(page.locator('.table-cards .game-card')).toHaveCount(2);
+    await expect(page.locator('.table-cards .game-card').first()).not.toHaveAttribute('data-draggable');
     await expect(page.locator('.table-cards .card-discard')).toHaveCount(0);
     for (const [elapsed, color] of [[0, 'AC'], [200, 'AC'], [100, 'WA'], [200, 'AC']] as const) {
       await page.clock.runFor(elapsed);
@@ -119,8 +128,12 @@ test('contest settlement waits for the final in-flight judgement', async ({ page
   match.time = 299;
   const problem = match.problems[0];
   problem.readProgress = problem.readTime;
-  problem.difficulty = -100000;
-  problem.table = [{ ...match.hand.shift()!, progress: 6, duration: 6, active: true }];
+  problem.categories = ['基础算法'];
+  problem.difficulty = 800;
+  problem.table = [
+    { uid: 'j-1', cardId: 'const-opt', progress: 2, duration: 2, active: true },
+    { uid: 'j-2', cardId: 'precise-debug', progress: 3, duration: 3, active: true },
+  ];
   await load(page, match);
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   await page.getByRole('button', { name: '提交 ↵', exact: true }).click();
