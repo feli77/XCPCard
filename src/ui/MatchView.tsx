@@ -170,7 +170,7 @@ export function MatchView({
             className={`status-chip coding-chip ${match.codingProblems.length > 0 ? 'is-busy' : ''}`}
             title={`当前并行编码槽位 ${match.codingProblems.length}/${match.codingSlots}`}
           >
-            ⌨️ {match.codingProblems.length}/{match.codingSlots} 机时
+            <PixelArt kind="keyboard" className="ui-icon" /> {match.codingProblems.length}/{match.codingSlots} 机时
           </span>
           {fatigue > 0 && (
             <span
@@ -182,32 +182,32 @@ export function MatchView({
           )}
           {isFrozen && (
             <span className="status-chip freeze-chip" title={uiText.match.freezeNotice}>
-              ❄ 已封榜
+              <PixelArt kind="snowflake" className="ui-icon" /> 已封榜
             </span>
           )}
           {activeCoffee && (
             <span className="status-chip buff-chip" title="咖啡：卡牌耗时 −25%">
-              ☕ 咖啡 {Math.ceil(activeCoffee.expiresAt - match.time)}′
+              <PixelArt kind="coffee" className="ui-icon" /> 咖啡 {Math.ceil(activeCoffee.expiresAt - match.time)}′
             </span>
           )}
           {activeDraw && (
             <span className="status-chip buff-chip" title="舞萌曲谱：抽牌间隔缩短">
-              ♫ 曲谱 {Math.ceil(activeDraw.expiresAt - match.time)}′
+              <PixelArt kind="music" className="ui-icon" /> 曲谱 {Math.ceil(activeDraw.expiresAt - match.time)}′
             </span>
           )}
           {activeFastIo && (
             <span className="status-chip buff-chip" title="快读快写：读题 −1′，首卡耗时 −20%">
-              ⚡ 快读 {Math.ceil(activeFastIo.expiresAt - match.time)}′
+              <PixelArt kind="bolt" className="ui-icon" /> 快读 {Math.ceil(activeFastIo.expiresAt - match.time)}′
             </span>
           )}
           {activeDualCoding && (
             <span className="status-chip buff-chip" title="双线程上机：同时编码 2 题">
-              ⌨ 双线程 {Math.ceil(activeDualCoding.expiresAt - match.time)}′
+              <PixelArt kind="cpu" className="ui-icon" /> 双线程 {Math.ceil(activeDualCoding.expiresAt - match.time)}′
             </span>
           )}
           {fastReadsRemaining > 0 && (
             <span className="status-chip buff-chip" title="读题笔记：接下来未读题仅需 1 分钟">
-              📖 速读 ×{fastReadsRemaining}
+              <PixelArt kind="book" className="ui-icon" /> 速读 ×{fastReadsRemaining}
             </span>
           )}
           {match.modifiers?.map(id => {
@@ -292,7 +292,7 @@ export function MatchView({
                   className="coding-inline-pill"
                   title={`机时生效中 (${problem.table.filter(c => c.active).length} / ${problem.table.length})`}
                 >
-                  ⌨️ 正在敲代码
+                  <PixelArt kind="keyboard" className="ui-icon" /> 正在敲代码
                 </span>
               )}
               <span className="table-caption">
@@ -418,7 +418,13 @@ export function MatchView({
               {waitingForCards && !isCodingHere && (
                 <div className="coding-banner queued">
                   <span>
-                    {problem.codingQueuedAt != null ? '◷ 排队等待机时中' : '当前未占用机时'}
+                    {problem.codingQueuedAt != null ? (
+                      <>
+                        <PixelArt kind="clock" className="ui-icon" /> 排队等待机时中
+                      </>
+                    ) : (
+                      '当前未占用机时'
+                    )}
                   </span>
                   <button
                     type="button"
@@ -429,7 +435,7 @@ export function MatchView({
                       onCommand({ type: 'focus-coding', problem: viewProblem });
                     }}
                   >
-                    ⌨️ 抢占机时上机
+                    <PixelArt kind="keyboard" className="ui-icon" /> 抢占机时上机
                   </button>
                 </div>
               )}
@@ -481,11 +487,15 @@ export function MatchView({
 
               <div className="table-bottom">
                 <span>
-                  {submitQueued
-                    ? '◷ 已设为自动提交'
-                    : problem.attempts.length
-                      ? `提交记录 ${problem.attempts.map(attempt => `${attempt.verdict ?? attempt.result} ${Math.floor(attempt.time)}′`).join(' · ')}`
-                      : '拖拽调整顺序，从左到右依次生效，全部就绪后可提交。'}
+                  {submitQueued ? (
+                    <>
+                      <PixelArt kind="clock" className="ui-icon" /> 已设为自动提交
+                    </>
+                  ) : problem.attempts.length ? (
+                    `提交记录 ${problem.attempts.map(attempt => `${attempt.verdict ?? attempt.result} ${Math.floor(attempt.time)}′`).join(' · ')}`
+                  ) : (
+                    '拖拽调整顺序，从左到右依次生效，全部就绪后可提交。'
+                  )}
                 </span>
                 <button
                   className="primary submit-button"
@@ -683,11 +693,11 @@ function ProblemMenu({
               <span className="prob-right-icons">
                 {isCoding ? (
                   <em className="prob-coding-icon active" title="正在敲代码">
-                    ⌨
+                    <PixelArt kind="keyboard" className="ui-icon" />
                   </em>
                 ) : isQueued ? (
                   <em className="prob-coding-icon queued" title="排队等待机时">
-                    ◷
+                    <PixelArt kind="clock" className="ui-icon" />
                   </em>
                 ) : null}
                 <i>{ac ? '✓' : known ? '·' : '?'}</i>
@@ -716,7 +726,9 @@ function LiveRanking({
       <div className="section-heading">
         <h3>实时榜</h3>
         {isFrozen ? (
-          <span className="frozen-badge">FROZEN ❄</span>
+          <span className="frozen-badge">
+            FROZEN <PixelArt kind="snowflake" className="ui-icon" />
+          </span>
         ) : (
           <span>
             LIVE <i className="live-dot" />
