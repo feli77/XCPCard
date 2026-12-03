@@ -1,0 +1,128 @@
+.table-cards {
+  position: relative;
+}
+
+.table-synergy-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 6;
+}
+
+.synergy-kind-requires {
+  color: #556f42;
+}
+
+.synergy-kind-boost {
+  color: #697e55;
+}
+
+.synergy-kind-blueprint {
+  color: #b07838;
+}
+
+.synergy-kind-synergy {
+  color: #7d638e;
+}
+
+.table-synergy-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+  opacity: 0.82;
+  animation: synergy-dash-flow 1.4s linear infinite;
+}
+
+.table-synergy-dot {
+  fill: currentColor;
+  opacity: 0.85;
+}
+
+@keyframes synergy-dash-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.judging-cases {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.judging-case {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #aba38e;
+  background: #ede9dc;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.judging-case.is-passed {
+  background: #697e55;
+  border-color: #4f633e;
+}
+
+.judging-case.is-running {
+  background: #d9dfc8;
+  border-color: #7d9164;
+  animation: judging-case-pulse 0.7s steps(2, end) infinite;
+}
+
+@keyframes judging-case-pulse {
+  50% {
+    background: #eef2e2;
+  }
+}
+
+.judge-toast[class*="verdict-badge-"] > b {
+  padding: 1px 6px;
+  border: 1.5px solid currentColor;
+  letter-spacing: 0.5px;
+  line-height: 1.1;
+}
+
+.judge-toast.verdict-badge-AC {
+  border-color: #697e55;
+  color: #556b43;
+  background: #f4f7ee;
+}
+
+.judge-toast.verdict-badge-WA {
+  border-color: #a05c4e;
+  color: #934f41;
+}
+
+.judge-toast.verdict-badge-TLE {
+  border-color: #a8732d;
+  color: #8f5f1e;
+  background: #faf4e6;
+}
+
+.judge-toast.verdict-badge-MLE {
+  border-color: #5c6d8e;
+  color: #495978;
+  background: #f1f4f8;
+}
+
+.judge-toast.verdict-badge-RE {
+  border-color: #8c4a6b;
+  color: #783a59;
+  background: #f8eff4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-synergy-path,
+  .judging-case.is-running {
+    animation: none;
+  }
+
+  .judging-case {
+    transition: none;
+  }
+}

@@ -3,6 +3,13 @@ import { getAscensionConfig } from '../content/modifiers';
 import type { AlgorithmAbility, CardDefinition, Category } from '../content/types';
 import type { Match, TableCard, Verdict } from './types';
 
+export interface SynergyLink {
+  fromUid: string;
+  toUid: string;
+  label: string;
+  kind: 'boost' | 'requires' | 'blueprint' | 'synergy';
+}
+
 export interface TableEvaluation {
   baseScore: number;
   comboMult: number;
@@ -10,6 +17,7 @@ export interface TableEvaluation {
   totalScore: number;
   cardOutputs: Record<string, { score: number; triggered: string[] }>;
   synergyNotes: string[];
+  synergyLinks: SynergyLink[];
   effectiveTime: number;
   risks: {
     wa: number;
@@ -37,6 +45,7 @@ interface PendingBoost {
   scoreBonus: number;
   mult: number;
   sourceName: string;
+  sourceUid: string;
 }
 
 interface ActiveAlgSnapshot {
@@ -100,6 +109,7 @@ export function evaluateTable(
       totalScore: 0,
       cardOutputs,
       synergyNotes: [],
+      synergyLinks: [],
       effectiveTime: 0,
       risks: { wa: 0, tle: 0, mle: 0, re: 0, acceptChance: 0 },
       revealedChance: false,
@@ -166,6 +176,7 @@ export function evaluateTable(
   let techMult = 1;
   let retryScalingWaReduction = 0;
   const synergyNotes: string[] = [];
+  const synergyLinks: SynergyLink[] = [];
   const pendingBoosts: PendingBoost[] = [];
   const fails = problem.attempts.filter(attempt => attempt.result !== 'AC').length;
 
@@ -182,15 +193,22 @@ export function evaluateTable(
 
     switch (ability.kind) {
       case 'requires-left': {
-        const satisfied = problem.table.slice(0, index).some(left => {
-          if (!left.active) return false;
+        let matchedLeft: TableCard | undefined;
+        for (let j = index - 1; j >= 0; j--) {
+          const left = problem.table[j];
+          if (!left.active) continue;
           const leftDef = cardLookup[left.cardId];
-          if (!leftDef || leftDef.type !== 'algorithm') return false;
-          if (ability.tag && leftDef.tags?.includes(ability.tag)) return true;
-          if (ability.category && leftDef.categories.includes(ability.category)) return true;
-          return !ability.tag && !ability.category;
-        });
-        if (satisfied) {
+          if (!leftDef || leftDef.type !== 'algorithm') continue;
+          const matches =
+            (ability.tag && leftDef.tags?.includes(ability.tag)) ||
+            (ability.category && leftDef.categories.includes(ability.category)) ||
+            (!ability.tag && !ability.category);
+          if (matches) {
+            matchedLeft = left;
+            break;
+          }
+        }
+        if (matchedLeft) {
           if (ability.scoreBonus) bonusScore += ability.scoreBonus;
           if (ability.mult) comboMult += ability.mult;
           const parts: string[] = [];
@@ -199,6 +217,12 @@ export function evaluateTable(
           const label = `前置协同${parts.length ? ` ${parts.join(' ')}` : ''}`;
           out.triggered.push(label);
           synergyNotes.push(`${cardMeta.name}：${label}`);
+          synergyLinks.push({
+            fromUid: matchedLeft.uid,
+            toUid: uid,
+            label: '前置',
+            kind: 'requires',
+          });
         }
         break;
       }
@@ -209,6 +233,7 @@ export function evaluateTable(
           scoreBonus: ability.scoreBonus ?? 0,
           mult: ability.mult ?? 0,
           sourceName: cardMeta.name,
+          sourceUid: uid,
         });
         break;
       }
@@ -235,11 +260,12 @@ export function evaluateTable(
           ability.target ??
           (ability.by === 'tag' ? cardMeta.tags?.[0] : cardMeta.categories[0]);
         if (target) {
-          const count = activeAlgCards.filter(item =>
+          const matching = activeAlgCards.filter(item =>
             ability.by === 'tag'
               ? item.def.tags?.includes(target as never)
               : item.def.categories.includes(target as Category),
-          ).length;
+          );
+          const count = matching.length;
           if (count > 0) {
             const scoreGain = (ability.perCardScore ?? 0) * count;
             const multGain = (ability.perCardMult ?? 0) * count;
@@ -251,6 +277,19 @@ export function evaluateTable(
             const label = `共鸣×${count}${parts.length ? ` ${parts.join(' ')}` : ''}`;
             out.triggered.push(label);
             synergyNotes.push(`${cardMeta.name}：${label}`);
+
+            const partners = matching.filter(item => item.instance.uid !== uid);
+            if (partners.length > 0) {
+              const partner = partners.reduce((best, item) =>
+                Math.abs(item.index - index) < Math.abs(best.index - index) ? item : best,
+              );
+              synergyLinks.push({
+                fromUid: partner.instance.uid,
+                toUid: uid,
+                label: '共鸣',
+                kind: 'synergy',
+              });
+            }
           }
         }
         break;
@@ -318,6 +357,12 @@ export function evaluateTable(
             out.triggered.push(label);
             synergyNotes.push(`${def.name}：${label}`);
           }
+          synergyLinks.push({
+            fromUid: boost.sourceUid,
+            toUid: instance.uid,
+            label: '赋能',
+            kind: 'boost',
+          });
         }
         if (boost.scope === 'next') {
           pendingBoosts.splice(b, 1);
@@ -345,6 +390,12 @@ export function evaluateTable(
             const copiedDef = lastActiveAlg.def;
             out.triggered.push(`复刻 ${copiedDef.name}`);
             synergyNotes.push(`${def.name}：复刻 ${copiedDef.name}`);
+            synergyLinks.push({
+              fromUid: lastActiveAlg.instance.uid,
+              toUid: instance.uid,
+              label: '灵感复制',
+              kind: 'blueprint',
+            });
             cardScore += resolveCardBase(instance, copiedDef, problem.categories, match, out.triggered);
             if (copiedDef.ability) {
               cardScore += applyAbility(copiedDef.ability, copiedDef, i, instance.uid);
@@ -481,6 +532,7 @@ export function evaluateTable(
     totalScore,
     cardOutputs,
     synergyNotes,
+    synergyLinks,
     effectiveTime: cleanFloat(effectiveTime),
     risks: { wa, tle, mle, re, acceptChance },
     revealedChance,
