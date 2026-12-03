@@ -188,10 +188,18 @@ export function App() {
   function buyPack(index: number) {
     const { eventId, category, achievementId, levelId } = profile.packs[index];
     const opened = openPack(profile, index);
+    const seen = new Set(profile.achievements.collected);
+    const newIndices: number[] = [];
+    opened.cards.forEach((id, i) => {
+      if (!seen.has(id)) {
+        newIndices.push(i);
+        seen.add(id);
+      }
+    });
     setSession(s => ({
       ...s,
       profile: opened.profile,
-      openedPack: { cards: opened.cards, revealed: [], eventId, category, achievementId, levelId },
+      openedPack: { cards: opened.cards, revealed: [], newIndices, eventId, category, achievementId, levelId },
     }));
   }
 
@@ -199,7 +207,8 @@ export function App() {
     if (!openedPack) return;
     const fresh = indices.filter(i => !openedPack.revealed.includes(i));
     if (!fresh.length) return;
-    sound(fresh.some(i => cardById[openedPack.cards[i]].rarity >= 4) ? 'rare' : 'flip');
+    const maxRarity = Math.max(...fresh.map(i => cardById[openedPack.cards[i]].rarity));
+    sound(maxRarity >= 6 ? 'epic' : maxRarity >= 4 ? 'rare' : 'flip');
     setSession(s => {
       if (!s.openedPack) return s;
       const freshIndices = [...new Set(indices)].filter(
@@ -332,6 +341,7 @@ export function App() {
                     profile: setDeck(s.profile, buildRecommendedDeck(s.profile.collection)),
                   }))
                 }
+                onClearDeck={() => setSession(s => ({ ...s, profile: setDeck(s.profile, []) }))}
               />
             )}
 

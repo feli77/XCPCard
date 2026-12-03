@@ -1,3 +1,4 @@
+import './collection-ux.css';
 import { TrainingPoints } from './TrainingPoints';
 import { useEffect, useRef, useState } from 'react';
 import { RECYCLE_POINTS } from '../game/economy';
@@ -24,9 +25,18 @@ interface CollectionProps {
   onAdd: (cardId: string) => void;
   onRecycle: (cardId: string) => void;
   onRecommendDeck: () => void;
+  onClearDeck: () => void;
 }
 
 type CardZone = "collection" | "deck";
+type SortMode = "default" | "rarity" | "score" | "time";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "default", label: "默认" },
+  { value: "rarity", label: "稀有度" },
+  { value: "score", label: "分数" },
+  { value: "time", label: "耗时" },
+];
 
 const CATEGORIES: Category[] = [
   "基础算法",
@@ -76,6 +86,51 @@ function getFatigueForecast(deckSize: number): { tone: "warn" | "mid" | "good"; 
   return { tone: "good", text: "均衡厚卡组：抗疲劳强，容错稳定" };
 }
 
+function matchesRequiresLeft(requirer: CardDefinition, enabler: CardDefinition): boolean {
+  if (requirer.ability?.kind !== "requires-left" || enabler.type !== "algorithm") return false;
+  const { tag, category } = requirer.ability;
+  if (tag) return Boolean(enabler.tags?.includes(tag));
+  if (category) return enabler.categories.includes(category);
+  return true;
+}
+
+function matchesBoostRight(booster: CardDefinition, target: CardDefinition): boolean {
+  if (booster.ability?.kind !== "boost-right" || target.type !== "algorithm") return false;
+  return !booster.ability.category || target.categories.includes(booster.ability.category);
+}
+
+function matchesSynergyAbility(synergyCard: CardDefinition, partner: CardDefinition): boolean {
+  if (synergyCard.ability?.kind !== "synergy" || partner.type !== "algorithm") return false;
+  const { by } = synergyCard.ability;
+  const target =
+    synergyCard.ability.target ??
+    (by === "tag" ? synergyCard.tags?.[0] : synergyCard.categories[0]);
+  if (!target) return false;
+  return by === "tag"
+    ? Boolean(partner.tags?.includes(target as never))
+    : partner.categories.includes(target as Category);
+}
+
+/** Determine whether two cards share an active synergy or algorithm tag in deck building. */
+function hasCollectionSynergy(source: CardDefinition, candidate: CardDefinition): boolean {
+  if (source.id === candidate.id) {
+    return matchesSynergyAbility(source, candidate);
+  }
+  if (matchesRequiresLeft(source, candidate) || matchesRequiresLeft(candidate, source)) {
+    return true;
+  }
+  if (matchesBoostRight(source, candidate) || matchesBoostRight(candidate, source)) {
+    return true;
+  }
+  if (matchesSynergyAbility(source, candidate) || matchesSynergyAbility(candidate, source)) {
+    return true;
+  }
+  if (source.type === "algorithm" && candidate.type === "algorithm") {
+    return Boolean(source.tags?.some((tag) => candidate.tags?.includes(tag)));
+  }
+  return false;
+}
+
 export function Collection({
   profile,
   onDialogChange,
@@ -88,9 +143,13 @@ export function Collection({
   onAdd,
   onRecycle,
   onRecommendDeck,
+  onClearDeck,
 }: CollectionProps) {
   const [pendingRecycle, setPendingRecycle] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [showUnowned, setShowUnowned] = useState(false);
+  const [sortBy, setSortBy] = useState<SortMode>("default");
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   useEffect(() => {
     onDialogChange(pendingRecycle !== null);
     return () => onDialogChange(false);
@@ -113,15 +172,24 @@ export function Collection({
   );
   const deckCount = (id: string) =>
     profile.deck.filter((cardId) => cardId === id).length;
-  const visibleCards = cards.filter(
+  const filteredCards = cards.filter(
     (card) =>
-      profile.collection[card.id] &&
+      (showUnowned || Boolean(profile.collection[card.id])) &&
       (rarity === null || card.rarity === rarity) &&
       (category === "全部" ||
         (category === "技巧" && card.type === "technique") ||
         card.categories.some((c) => c === category)) &&
       matchesQuery(card, query),
   );
+  const visibleCards =
+    sortBy === "default"
+      ? filteredCards
+      : [...filteredCards].sort((a, b) => {
+          if (sortBy === "rarity") return b.rarity - a.rarity;
+          if (sortBy === "score") return b.score - a.score;
+          return a.time - b.time;
+        });
+  const hoveredCard = hoveredCardId ? cardById[hoveredCardId] : undefined;
 
   const deckCards = profile.deck.map((id) => cardById[id]).filter(Boolean);
   const algCount = deckCards.filter((card) => card.type === "algorithm").length;
@@ -150,24 +218,34 @@ export function Collection({
               <h3>
                 全部收藏 <small>{collectionCount} 张</small>
               </h3>
-              <div className="collection-search">
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索卡牌名 / 标签 / 机制..."
-                  aria-label="搜索卡牌名称、标签或机制"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    className="search-clear"
-                    aria-label="清空搜索"
-                    onClick={() => setQuery("")}
-                  >
-                    ×
-                  </button>
-                )}
+              <div className="collection-toolbar-actions">
+                <button
+                  type="button"
+                  className={`unowned-toggle ${showUnowned ? "active" : ""}`}
+                  aria-pressed={showUnowned}
+                  onClick={() => setShowUnowned((prev) => !prev)}
+                >
+                  显示未拥有
+                </button>
+                <div className="collection-search">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="搜索卡牌名 / 标签 / 机制..."
+                    aria-label="搜索卡牌名称、标签或机制"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="search-clear"
+                      aria-label="清空搜索"
+                      onClick={() => setQuery("")}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
             <div className="filters" role="group" aria-label="类别筛选">
@@ -192,48 +270,91 @@ export function Collection({
                 </button>
               ))}
             </div>
-            <div className="filters rarity-filters" role="group" aria-label="稀有度筛选">
-              <span className="filter-label">稀有度</span>
-              <button
-                className={rarity === null ? "active" : ""}
-                aria-pressed={rarity === null}
-                onClick={() => onRarity(null)}
-              >
-                全部
-              </button>
-              {rarities.map((definition, index) => (
+            <div className="collection-filter-row">
+              <div className="filters rarity-filters" role="group" aria-label="稀有度筛选">
+                <span className="filter-label">稀有度</span>
                 <button
-                  key={definition.name}
-                  className={rarity === index ? "active" : ""}
-                  style={{ "--rarity": definition.color } as CSSProperties}
-                  aria-pressed={rarity === index}
-                  onClick={() => onRarity(index)}
+                  className={rarity === null ? "active" : ""}
+                  aria-pressed={rarity === null}
+                  onClick={() => onRarity(null)}
                 >
-                  <span className="rarity-dot" aria-hidden="true" />
-                  {definition.name}
+                  全部
                 </button>
-              ))}
+                {rarities.map((definition, index) => (
+                  <button
+                    key={definition.name}
+                    className={rarity === index ? "active" : ""}
+                    style={{ "--rarity": definition.color } as CSSProperties}
+                    aria-pressed={rarity === index}
+                    onClick={() => onRarity(index)}
+                  >
+                    <span className="rarity-dot" aria-hidden="true" />
+                    {definition.name}
+                  </button>
+                ))}
+              </div>
+              <div className="sort-filters" role="group" aria-label="排序方式">
+                <span className="filter-label">排序</span>
+                {SORT_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={sortBy === option.value ? "active" : ""}
+                    aria-pressed={sortBy === option.value}
+                    onClick={() => setSortBy(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           {visibleCards.length === 0 && (
             <p className="empty-copy">没有符合筛选条件的卡牌。</p>
           )}
-          <div className="collection-cards">
-            {visibleCards.map((card) => (
-              <div className="collection-item" key={card.id}>
-                <Card
-                  card={card}
-                  count={profile.collection[card.id]}
-                  onClick={() => onAdd(card.id)}
-                  draggable
-                  dragging={draggedCard?.from === "collection" && draggedCard.id === card.id}
-                  onPointerDown={(event) => startDrag(event, { from: "collection", id: card.id })}
-                />
-                <span>
-                  已带 {deckCount(card.id)} / {profile.collection[card.id]}
-                </span>
-              </div>
-            ))}
+          <div className="collection-cards" onMouseLeave={() => setHoveredCardId(null)}>
+            {visibleCards.map((card) => {
+              const ownedCount = profile.collection[card.id] ?? 0;
+              const isOwned = ownedCount > 0;
+              const synergyMatch = Boolean(hoveredCard && hasCollectionSynergy(hoveredCard, card));
+              return (
+                <div
+                  className={`collection-item ${!isOwned ? "is-unowned" : ""} ${synergyMatch ? "is-synergy-match" : ""}`}
+                  key={card.id}
+                  onMouseEnter={() => setHoveredCardId(card.id)}
+                  onMouseLeave={() => setHoveredCardId((curr) => (curr === card.id ? null : curr))}
+                  onFocus={() => setHoveredCardId(card.id)}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setHoveredCardId((curr) => (curr === card.id ? null : curr));
+                    }
+                  }}
+                >
+                  {synergyMatch && <span className="synergy-match-pill">⚡协同</span>}
+                  {isOwned ? (
+                    <>
+                      <Card
+                        card={card}
+                        count={ownedCount}
+                        synergyReady={synergyMatch}
+                        onClick={() => onAdd(card.id)}
+                        draggable
+                        dragging={draggedCard?.from === "collection" && draggedCard.id === card.id}
+                        onPointerDown={(event) => startDrag(event, { from: "collection", id: card.id })}
+                      />
+                      <span>
+                        已带 {deckCount(card.id)} / {ownedCount}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Card card={card} locked synergyReady={synergyMatch} />
+                      <span className="unowned-label">未入藏</span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
         <div className="collection-sidebar">
@@ -245,15 +366,26 @@ export function Collection({
               <h3>
                 参赛卡组 <small className="deck-count">{profile.deck.length} / {DECK_SIZE}</small>
               </h3>
-              <button
-                type="button"
-                className="recommend-deck-btn"
-                disabled={collectionCount === 0}
-                onClick={onRecommendDeck}
-                title="自动从收藏中构筑兼顾类别覆盖与协同的推荐卡组"
-              >
-                一键组卡
-              </button>
+              <div className="deck-heading-actions">
+                <button
+                  type="button"
+                  className="clear-deck-btn"
+                  disabled={profile.deck.length === 0}
+                  onClick={onClearDeck}
+                  title="清空当前参赛卡组"
+                >
+                  清空
+                </button>
+                <button
+                  type="button"
+                  className="recommend-deck-btn"
+                  disabled={collectionCount === 0}
+                  onClick={onRecommendDeck}
+                  title="自动从收藏中构筑兼顾类别覆盖与协同的推荐卡组"
+                >
+                  一键组卡
+                </button>
+              </div>
             </div>
             <span
               className={`deck-state ${deckValid ? "valid" : ""}`}
@@ -284,30 +416,43 @@ export function Collection({
               </div>
               <p className={`diag-fatigue is-${fatigue.tone}`}>{fatigue.text}</p>
             </div>
-            <div className="deck-slots">
-              {[...new Set(profile.deck)].map((id) => (
-                <button
-                  key={id}
-                  className={`deck-entry ${draggedCard?.from === "deck" && draggedCard.id === id ? "is-dragging" : ""}`}
-                  style={
-                    {
-                      "--rarity": rarities[cardById[id].rarity].color,
-                    } as CSSProperties
-                  }
-                  onClick={() => onRemove(id)}
-                  draggable={false}
-                  data-draggable
-                  onDragStart={(event) => event.preventDefault()}
-                  onPointerDown={(event) => startDrag(event, { from: "deck", id }, { width: 125, height: 183 })}
-                >
-                  {draggedCard?.from === "deck" && draggedCard.id === id ? <Card card={cardById[id]} /> : <>
-                    <PixelArt kind={cardById[id].art} />
-                    <span>{cardById[id].name}</span>
-                    <b>×{deckCount(id)}</b>
-                    <i>−</i>
-                  </>}
-                </button>
-              ))}
+            <div className="deck-slots" onMouseLeave={() => setHoveredCardId(null)}>
+              {[...new Set(profile.deck)].map((id) => {
+                const entryCard = cardById[id];
+                const deckSynergy = Boolean(hoveredCard && entryCard && hoveredCard.id !== id && hasCollectionSynergy(hoveredCard, entryCard));
+                return (
+                  <button
+                    key={id}
+                    className={`deck-entry ${draggedCard?.from === "deck" && draggedCard.id === id ? "is-dragging" : ""} ${deckSynergy ? "is-deck-synergy" : ""}`}
+                    style={
+                      {
+                        "--rarity": rarities[cardById[id].rarity].color,
+                      } as CSSProperties
+                    }
+                    onClick={() => {
+                      if (deckCount(id) <= 1) {
+                        setHoveredCardId((curr) => (curr === id ? null : curr));
+                      }
+                      onRemove(id);
+                    }}
+                    onMouseEnter={() => setHoveredCardId(id)}
+                    onMouseLeave={() => setHoveredCardId((curr) => (curr === id ? null : curr))}
+                    onFocus={() => setHoveredCardId(id)}
+                    onBlur={() => setHoveredCardId((curr) => (curr === id ? null : curr))}
+                    draggable={false}
+                    data-draggable
+                    onDragStart={(event) => event.preventDefault()}
+                    onPointerDown={(event) => startDrag(event, { from: "deck", id }, { width: 125, height: 183 })}
+                  >
+                    {draggedCard?.from === "deck" && draggedCard.id === id ? <Card card={cardById[id]} /> : <>
+                      <PixelArt kind={cardById[id].art} />
+                      <span>{cardById[id].name}</span>
+                      <b>×{deckCount(id)}</b>
+                      <i>−</i>
+                    </>}
+                  </button>
+                );
+              })}
               {profile.deck.length === 0 && (
                 <p className="empty-copy">{uiText.collection.empty}</p>
               )}
