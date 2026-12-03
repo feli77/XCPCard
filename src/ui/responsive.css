@@ -116,7 +116,7 @@
   .hand-heading { margin-bottom: 4px; gap: 16px; }
   .hand-cards { min-height: 0; padding-top: 6px; padding-bottom: 10px; }
   .hand-card-slot { top: calc(var(--fan-drop) * 0.55); }
-  .card-pile { top: 2px; }
+  .card-pile { top: 12px; width: calc(var(--hand-card-width) * 0.74); }
   .problem-heading { padding: 5px 14px; }
   .pause-banner { padding: 4px 12px; font-size: 10px; }
   .score-strip { padding: 5px 14px 3px; gap: 10px; }
