@@ -1134,6 +1134,11 @@
 .hand-card-slot > .game-card.selected:not(.is-dragging) {
   translate: var(--hand-spread, 0px) -13px;
 }
+.hand-cards .game-card.synergy-ready:not(.is-match-highlight):not(.selected):not(.is-locked):not(:hover) {
+  box-shadow:
+    0 0 0 1px rgba(105, 126, 85, 0.28),
+    3px 4px 0 #c9cbbd;
+}
 .hand-card-slot:has(> .game-card:is(:hover, :focus-visible)) {
   z-index: 20;
 }

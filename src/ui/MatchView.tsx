@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { contestModifiers } from '../content/modifiers';
 import { uiText } from '../content/text';
+import type { CardDefinition, CardTag, Category } from '../content/types';
 import { canQueueSubmit, cardById, fatigueLevel, standings } from '../game/engine';
 import { evaluateTable } from '../game/scoring';
 import type { Action, Match, Problem, Standing } from '../game/types';
@@ -35,6 +36,83 @@ const verdicts = ['AC', 'WA'] as const;
 const judgingVerdict = (judging: Problem['judging']) =>
   judging ? verdicts[Math.floor(Math.round(judging.duration - judging.remaining) / 250) % verdicts.length] : undefined;
 const speeds: readonly MatchSpeed[] = [0.5, 1, 2, 4];
+
+function matchesTagOrCategory(
+  card: CardDefinition,
+  by: 'tag' | 'category',
+  target: CardTag | Category | undefined,
+): boolean {
+  if (!target || card.type !== 'algorithm') return false;
+  return by === 'tag'
+    ? Boolean(card.tags?.includes(target as CardTag))
+    : card.categories.includes(target as Category);
+}
+
+/** Checks whether playing a hand card can trigger a synergy with the current table state. */
+function hasHandSynergy(card: CardDefinition, problem: Problem): boolean {
+  const tableCards = problem.table
+    .map(inst => ({ inst, def: cardById[inst.cardId] }))
+    .filter((entry): entry is { inst: Problem['table'][number]; def: CardDefinition } => Boolean(entry.def));
+
+  if (card.ability?.kind === 'requires-left') {
+    const ability = card.ability;
+    const matched = tableCards.some(({ def }) => {
+      if (def.type !== 'algorithm') return false;
+      return (
+        (ability.tag && def.tags?.includes(ability.tag)) ||
+        (ability.category && def.categories.includes(ability.category)) ||
+        (!ability.tag && !ability.category)
+      );
+    });
+    if (matched) return true;
+  }
+
+  if (card.type === 'algorithm') {
+    for (let i = 0; i < tableCards.length; i++) {
+      const { def } = tableCards[i];
+      if (def.ability?.kind !== 'boost-right') continue;
+      if (def.ability.scope === 'next') {
+        const consumed = tableCards.slice(i + 1).some(later => later.def.type === 'algorithm');
+        if (consumed) continue;
+      }
+      if (!def.ability.category || card.categories.includes(def.ability.category)) {
+        return true;
+      }
+    }
+  }
+
+  if (card.ability?.kind === 'synergy') {
+    const ability = card.ability;
+    const target = ability.target ?? (ability.by === 'tag' ? card.tags?.[0] : card.categories[0]);
+    if (tableCards.some(({ def }) => matchesTagOrCategory(def, ability.by, target))) {
+      return true;
+    }
+  }
+
+  if (card.type === 'algorithm') {
+    const matchedTableSynergy = tableCards.some(({ def }) => {
+      if (def.ability?.kind !== 'synergy') return false;
+      const ability = def.ability;
+      const target = ability.target ?? (ability.by === 'tag' ? def.tags?.[0] : def.categories[0]);
+      return matchesTagOrCategory(card, ability.by, target);
+    });
+    if (matchedTableSynergy) return true;
+  }
+
+  if (card.effect?.kind === 'blueprint') {
+    if (tableCards.some(({ inst, def }) => inst.active && def.type === 'algorithm')) {
+      return true;
+    }
+  }
+
+  if (card.effect?.kind === 'precise-debug') {
+    if (problem.attempts.some(attempt => attempt.result !== 'AC')) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function MatchView({
   match,
@@ -575,6 +653,11 @@ export function MatchView({
           <CardPile cards={match.discard} kind="discard" />
           <div className="hand-fan" style={{ '--hand-count': Math.max(1, match.hand.length) } as CSSProperties}>
             {match.hand.map((instance, index) => {
+              const card = cardById[instance.cardId];
+              const canHighlight = read && problem.acTime === null;
+              const matchHighlight =
+                canHighlight && card.type === 'algorithm' && card.categories.some(c => problem.categories.includes(c));
+              const synergyReady = canHighlight && hasHandSynergy(card, problem);
               const movingTogether =
                 dragged?.from === 'hand' && dragged.uid !== instance.uid && dragged.uids.includes(instance.uid);
               const offset = index - (match.hand.length - 1) / 2;
@@ -587,8 +670,10 @@ export function MatchView({
                 >
                   <Card
                     uid={instance.uid}
-                    card={cardById[instance.cardId]}
+                    card={card}
                     selected={selected.includes(instance.uid)}
+                    matchHighlight={matchHighlight}
+                    synergyReady={synergyReady}
                     onClick={
                       !selected.includes(instance.uid) && selected.length >= remainingSlots
                         ? undefined
