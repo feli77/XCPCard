@@ -54,14 +54,14 @@
   .match-page {
     padding: 0 14px 12px;
   }
-  .hand-cards .card-art {
-    padding: 4px 14px;
+  .hand-cards .game-card .card-art {
+    padding: 6px 12px;
   }
-  .hand-cards .card-name {
+  .hand-cards .game-card .card-name {
     font-size: 10px;
   }
-  .hand-cards .card-categories {
-    font-size: 7px;
+  .hand-cards .game-card .card-categories {
+    font-size: 9px;
   }
   .hand-panel {
     padding: 11px 12px 14px;
@@ -125,5 +125,18 @@
   .coding-banner { margin: 2px 14px 0; padding: 3px 10px; font-size: 10px; }
   .table-bottom { padding: 4px 14px; }
   .table-cards { --table-gap: 11px; padding: 16px 14px 12px; scroll-padding-top: 16px; }
+  .hand-cards .game-card .card-art,
+  .table-cards .game-card .card-art {
+    margin: 4px 0 5px;
+    padding: 8px 12px;
+  }
+  .hand-cards .game-card .card-name,
+  .table-cards .game-card .card-name {
+    margin-bottom: 4px;
+  }
+  .hand-cards .game-card .card-stats,
+  .table-cards .game-card .card-stats {
+    padding-top: 4px;
+  }
   .empty-table { min-height: 84px; }
 }

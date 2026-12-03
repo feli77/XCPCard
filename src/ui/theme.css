@@ -10,7 +10,7 @@
   font-weight: 400;
   --paper: #faf8f2;
   --ink: #302f2a;
-  --muted: #8c8a7e;
+  --muted: #6c6656;
   --line: #d9d5ca;
   --green: #697e55;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
@@ -109,13 +109,13 @@ small {
   font-weight: 400;
 }
 .brand-sub {
-  font: 9px var(--mono);
-  width: 80px;
+  font: 9.5px var(--mono);
+  width: 88px;
   line-height: 1.5;
   text-align: left;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   margin-left: 7px;
-  color: #8b8879;
+  color: #6c6656;
 }
 .app-header nav {
   display: flex;
@@ -125,7 +125,7 @@ small {
 .app-header nav button {
   position: relative;
   font-size: 13px;
-  color: #828073;
+  color: #6c6656;
   padding: 0 3px;
   transition: color 180ms ease;
 }
@@ -190,13 +190,13 @@ small {
   font: 24px var(--mono);
 }
 .tiny-label {
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   letter-spacing: 1px;
   color: var(--muted);
 }
 .eyebrow {
-  font: 10px var(--mono);
-  letter-spacing: 2px;
+  font: 10.5px var(--mono);
+  letter-spacing: 1.8px;
   color: var(--muted);
   display: block;
   margin-bottom: 12px;
@@ -253,7 +253,7 @@ small {
   justify-content: space-between;
 }
 .section-heading > span {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 .lobby {
@@ -272,25 +272,25 @@ small {
 .lobby-title p,
 .page-heading p {
   font-size: 12px;
-  color: #848173;
+  color: #6c6656;
   line-height: 1.8;
 }
 .cursor {
-  color: #8e9c75;
+  color: #718157;
   margin-left: 6px;
   animation: blink 1.4s steps(1) infinite;
 }
 .edition-stamp {
-  border: 2px solid #a4a28f;
-  outline: 1px solid #a4a28f;
+  border: 2px solid #8c8976;
+  outline: 1px solid #8c8976;
   outline-offset: 4px;
-  color: #8d8c7b;
+  color: #6c6656;
   transform: rotate(7deg);
   padding: 9px 15px;
   text-align: center;
-  font: 8px var(--mono);
+  font: 9px var(--mono);
   line-height: 1.5;
-  letter-spacing: 2px;
+  letter-spacing: 1.6px;
   margin: 0 16px;
 }
 .edition-stamp strong {
@@ -328,7 +328,7 @@ small {
   background: #f3f0e9;
   border: 1px solid #c5c2b6;
   font: 11px var(--mono);
-  color: #a29f90;
+  color: #78715f;
 }
 .route-stop > div {
   background: #f3f0e9;
@@ -336,13 +336,13 @@ small {
 }
 .route-stop strong {
   font-size: 12px;
-  color: #949182;
+  color: #6c6656;
   display: block;
 }
 .route-stop small {
   display: block;
-  color: #a29f90;
-  font-size: 9px;
+  color: #78715f;
+  font-size: 10px;
   margin-top: 3px;
 }
 .route-stop.current .route-number {
@@ -407,7 +407,7 @@ small {
 .ascension-copy p {
   margin-top: 3px;
   font-size: 11px;
-  color: #7c796b;
+  color: #666051;
 }
 .ascension-controls {
   flex-shrink: 0;
@@ -422,7 +422,7 @@ small {
   font: 600 11px var(--mono);
   border: 1px solid #c8c3b4;
   background: var(--paper);
-  color: #6e6b5e;
+  color: #5c5749;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .ascension-btn:hover {
@@ -440,7 +440,7 @@ small {
   gap: 6px;
   padding: 6px 11px;
   font-size: 11px;
-  color: #7a7667;
+  color: #655f50;
   background: #efece2;
   border: 1px dashed #c4bfb0;
 }
@@ -463,13 +463,13 @@ small {
   justify-content: space-between;
   padding: 12px 23px;
   border-bottom: 1px dashed var(--line);
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 1px;
-  color: #848070;
+  color: #6c6656;
 }
 .ticket-top span:last-child {
-  color: #667b51;
-  font-size: 9px;
+  color: #566b43;
+  font-size: 10px;
 }
 .ticket-content {
   display: flex;
@@ -484,14 +484,14 @@ small {
 }
 .ticket-copy .eyebrow {
   font-family: inherit;
-  font-size: 10px;
+  font-size: 10.5px;
 }
 .ticket-copy h2 {
   font-size: 32px;
   margin: 6px 0 10px;
 }
 .ticket-copy > p {
-  color: #797567;
+  color: #666051;
   font-size: 11px;
   line-height: 1.8;
   max-width: 380px;
@@ -559,8 +559,8 @@ small {
   flex-wrap: wrap;
   gap: 14px 22px;
   margin-top: 18px;
-  font-size: 10px;
-  color: #8c8779;
+  font-size: 10.5px;
+  color: #6c6656;
 }
 .ticket-facts b {
   font: 20px var(--mono);
@@ -568,7 +568,7 @@ small {
   margin-right: 3px;
 }
 .ticket-illustration {
-  color: #8c9671;
+  color: #727c5a;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -594,8 +594,8 @@ small {
   z-index: 1;
 }
 .ticket-illustration > span {
-  font: 9px var(--mono);
-  letter-spacing: 3px;
+  font: 10px var(--mono);
+  letter-spacing: 2.5px;
   margin-top: 12px;
   z-index: 1;
 }
@@ -657,7 +657,7 @@ small {
   margin-top: 12px;
 }
 .deck-preview-bottom > span {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
 }
 .lobby-bottom {
@@ -739,7 +739,7 @@ small {
   padding: 6px 0 0 25px;
 }
 .daily-note > span {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 .daily-note p {
@@ -749,12 +749,12 @@ small {
   letter-spacing: -0.5px;
 }
 .daily-note small {
-  color: #a39f90;
-  font-size: 10px;
+  color: #78715f;
+  font-size: 10.5px;
 }
 .last-result {
   font-size: 11px;
-  color: #777966;
+  color: #656756;
   border-top: 1px solid var(--line);
   padding-top: 17px;
   margin-top: 26px;
@@ -762,14 +762,14 @@ small {
 .lobby footer {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
-  color: #aaa596;
+  font-size: 10px;
+  color: #78715f;
   margin-top: 40px;
   padding: 16px 0 20px;
   border-top: 1px solid var(--line);
 }
 .lobby footer span {
-  font: 8px var(--mono);
+  font: 9px var(--mono);
   letter-spacing: 1px;
 }
 .pixel-art {
@@ -885,18 +885,18 @@ small {
 .card-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px;
-  font: 7px var(--mono);
+  font: 9px var(--mono);
   color: var(--rarity);
-  letter-spacing: 1px;
+  letter-spacing: 0.4px;
 }
 .card-top > span:last-child {
   flex-shrink: 0;
   white-space: nowrap;
   font-family: inherit;
   letter-spacing: 0;
-  font-size: 7px;
+  font-size: 9px;
 }
 .card-art {
   flex: 1;
@@ -905,8 +905,8 @@ small {
   border: 1px solid color-mix(in srgb, var(--rarity) 35%, transparent);
   background-color: color-mix(in srgb, var(--rarity) 9%, #faf9f2);
   color: var(--rarity);
-  margin: 7px 0 8px;
-  padding: 10px 20px;
+  margin: 6px 0 7px;
+  padding: 12px 16px;
   background-image: radial-gradient(
     color-mix(in srgb, var(--rarity) 25%, transparent) 0.65px,
     transparent 0.65px
@@ -915,13 +915,13 @@ small {
 }
 .art-corner {
   position: absolute;
-  right: 3px;
-  bottom: 2px;
-  font: 6px var(--mono);
-  opacity: 0.5;
+  right: 4px;
+  bottom: 3px;
+  font: 9px var(--mono);
+  opacity: 0.72;
 }
 .card-name {
-  margin-bottom: 9px;
+  margin-bottom: 7px;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: -0.5px;
@@ -930,15 +930,15 @@ small {
   text-overflow: ellipsis;
 }
 .card-categories {
-  font-size: 8px;
-  letter-spacing: -0.3px;
+  font-size: 9px;
+  letter-spacing: -0.2px;
 }
 .card-stats {
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-top: 1px solid #e6e1d5;
-  padding-top: 7px;
+  padding-top: 6px;
 }
 .card-stats b {
   font: 17px var(--mono);
@@ -946,13 +946,13 @@ small {
   letter-spacing: -1px;
 }
 .card-stats b small {
-  font: 8px var(--sans);
-  color: #8c8575;
+  font: 9.5px var(--sans);
+  color: #6c6656;
   letter-spacing: 0;
 }
 .card-stats > span {
-  font: 10px var(--mono);
-  color: #817a6d;
+  font: 10.5px var(--mono);
+  color: #6c6656;
 }
 .card-count {
   position: absolute;
@@ -993,8 +993,8 @@ small {
   color: #e0ddce;
 }
 .card-tooltip small {
-  font-size: 9px;
-  color: #aaa997;
+  font-size: 10px;
+  color: #cbc9b8;
   display: block;
   margin-top: 7px;
 }
@@ -1056,12 +1056,12 @@ small {
   border-color: #6a4c50;
 }
 .rarity-7 .card-top {
-  color: #ce8589;
+  color: #e2a2a6;
 }
 .rarity-7 .card-stats b small,
 .rarity-7 .card-stats > span,
 .rarity-7 .card-categories {
-  color: #b7a7a1;
+  color: #d6c8c1;
 }
 .card-progress {
   position: absolute;
@@ -1087,15 +1087,6 @@ small {
 }
 .is-active .card-art {
   background-color: color-mix(in srgb, var(--rarity) 20%, #faf9f2);
-}
-.active-label {
-  position: absolute;
-  right: 3px;
-  top: 77px;
-  background: var(--rarity);
-  color: #fff;
-  font: 7px var(--mono);
-  padding: 2px 4px;
 }
 .card-discard {
   position: absolute;
@@ -1148,7 +1139,7 @@ small {
 }
 .page-heading h1 small {
   font: 20px var(--mono);
-  color: #a29d8c;
+  color: #78715f;
   letter-spacing: -1px;
   margin-left: 10px;
 }
@@ -1156,7 +1147,7 @@ small {
   font-size: 11px;
   padding: 9px 13px;
   background: #e6e1d4;
-  color: #8a836e;
+  color: #6c6656;
 }
 .deck-state.valid {
   background: #e2e7d7;
@@ -1301,11 +1292,11 @@ small {
 .deck-slots > button > b {
   font: 12px var(--mono);
   margin-left: auto;
-  color: #918977;
+  color: #6c6656;
 }
 .deck-slots > button > i {
   font-style: normal;
-  color: #b0a891;
+  color: #78715f;
 }
 .deck-slots > button:hover {
   background: #eeeade;
@@ -1368,7 +1359,7 @@ small {
   display: none;
 }
 .collection-search input::placeholder {
-  color: #9e9a8c;
+  color: #78715f;
   font-size: 11px;
 }
 .search-clear {
@@ -1379,7 +1370,7 @@ small {
   display: grid;
   place-items: center;
   font-size: 14px;
-  color: #848073;
+  color: #6c6656;
 }
 .search-clear:hover {
   color: var(--ink);
@@ -1391,9 +1382,9 @@ small {
 }
 .filters > button {
   padding: 6px 8px;
-  font-size: 10px;
+  font-size: 10.5px;
   border: 1px solid transparent;
-  color: #8b8677;
+  color: #6c6656;
 }
 .filters > button.active {
   background: var(--ink);
@@ -1404,7 +1395,7 @@ small {
 }
 .filter-label {
   margin-right: 4px;
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 .rarity-dot {
@@ -1430,7 +1421,7 @@ small {
   width: 125px;
 }
 .collection-item > span {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
 }
 .inline-notice {
@@ -1620,16 +1611,16 @@ small {
   line-height: 1.6;
 }
 .sealed-pack small {
-  font: 6px var(--mono);
-  letter-spacing: 1px;
+  font: 9px var(--mono);
+  letter-spacing: 0.8px;
   margin-top: 13px;
 }
 .pack-item h3 {
   margin: 12px 0 7px;
 }
 .pack-item > span {
-  font-size: 10px;
-  color: #99907c;
+  font-size: 10.5px;
+  color: #78715f;
 }
 .pack-item > strong {
   font-size: 11px;
@@ -1654,8 +1645,8 @@ small {
   border: 1px solid color-mix(in srgb, var(--rarity) 40%, transparent);
 }
 .pack-rarity-placeholder {
-  font-size: 10px;
-  color: #9f9882;
+  font-size: 10.5px;
+  color: #78715f;
 }
 .empty-packs {
   text-align: center;
@@ -1664,7 +1655,7 @@ small {
 .empty-pack-art {
   width: 100px;
   height: 80px;
-  color: #afa68e;
+  color: #8f8872;
   margin: 0 auto 30px;
 }
 .empty-packs h2 {
@@ -1673,6 +1664,6 @@ small {
 }
 .empty-packs p {
   font-size: 12px;
-  color: #938975;
+  color: #78715f;
   margin-bottom: 28px;
 }
