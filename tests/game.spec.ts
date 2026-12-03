@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { cardById, startMatch } from '../src/game/engine';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 
-import { createTestProfile } from './fixtures';
+const storageKey = STORAGE_KEY;
 
-const storageKey = 'xcpcard-save';
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(({ key, profile }) => {
     if (!localStorage.getItem(key)) {
@@ -12,7 +12,10 @@ test.beforeEach(async ({ page }) => {
   }, { key: storageKey, profile: createTestProfile() });
 });
 
-async function state(page: Page) { return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), storageKey); }
+async function state(page: Page) {
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), storageKey);
+}
+
 async function start(page: Page, freezeClock = false) {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   if (freezeClock) await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
@@ -20,31 +23,38 @@ async function start(page: Page, freezeClock = false) {
   await page.getByRole('button', { name: '参加比赛' }).click();
   await expect(page.locator('.hand-cards .game-card')).toHaveCount(8);
 }
-async function elapsed(page: Page, seconds: number) { await page.clock.runFor(seconds * 1000); }
 
-test('contest speed switches between 1x, 2x and 4x and respects pause', async ({ page }) => {
+async function elapsed(page: Page, seconds: number) {
+  await page.clock.runFor(seconds * 1000);
+}
+
+test('contest speed switches across 0.5x, 1x, 2x and 4x and respects pause', async ({ page }) => {
   await start(page, true);
   const slider = page.getByRole('slider', { name: '比赛速度' });
+  await expect(slider).toHaveAttribute('min', '0');
+  await expect(slider).toHaveAttribute('max', '3');
   await expect(slider).toHaveAttribute('aria-valuetext', '1x');
   await elapsed(page, 2);
   expect((await state(page)).match.time).toBe(2);
 
-  await slider.click();
+  await slider.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', '0.5x');
   await elapsed(page, 2);
-  expect((await state(page)).match.time).toBe(6);
-  const problem = (await state(page)).match.problems[0];
-  expect(problem.readProgress).toBe(Math.min(6, problem.readTime));
+  expect((await state(page)).match.time).toBe(3);
 
-  const bounds = (await slider.boundingBox())!;
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(bounds.x + bounds.width * 5 / 6, bounds.y + bounds.height / 2, { steps: 5 });
-  await page.mouse.up();
+  await slider.press('ArrowRight');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2x');
+  await elapsed(page, 2);
+  expect((await state(page)).match.time).toBe(7);
+  const problem = (await state(page)).match.problems[0];
+  expect(problem.readProgress).toBe(Math.min(7, problem.readTime));
+
+  await slider.press('End');
   await expect(slider).toHaveAttribute('aria-valuetext', '4x');
   await elapsed(page, 2);
-  expect((await state(page)).match.time).toBe(14);
+  expect((await state(page)).match.time).toBe(15);
   await expect(page.locator('.score-strip')).toBeVisible();
-  await page.screenshot({ path: 'test-results/match-speed.png', fullPage: true });
 
   await page.getByRole('button', { name: 'Ⅱ 暂停', exact: true }).click();
   const paused = (await state(page)).match;
@@ -53,13 +63,10 @@ test('contest speed switches between 1x, 2x and 4x and respects pause', async ({
   expect((await state(page)).match).toEqual(paused);
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   await elapsed(page, 2);
-  expect((await state(page)).match.time).toBe(18);
+  expect((await state(page)).match.time).toBe(19);
 
-  await slider.press('Home');
-  await elapsed(page, 2);
-  expect((await state(page)).match.time).toBe(20);
   await slider.press('End');
-  await elapsed(page, 70);
+  await elapsed(page, 75);
   await expect(page.locator('.result-modal')).toBeVisible();
   expect((await state(page)).match.time).toBe(300);
   await expect(slider).toBeDisabled();
@@ -75,15 +82,18 @@ test('leaderboard highlights first blood and preserves tied winners after reload
   const match = startMatch(profile, 'school', 7);
   match.time = 90;
   match.problems[0].acTime = 30;
-  match.problems[0].attempts = [{ time: 30, result: 'AC', score: 1000 }];
+  match.problems[0].attempts = [{ time: 30, result: 'AC', verdict: 'AC', score: 1000 }];
   match.problems[1].acTime = 90;
-  match.problems[1].attempts = [{ time: 90, result: 'AC', score: 1000 }];
+  match.problems[1].attempts = [{ time: 90, result: 'AC', verdict: 'AC', score: 1000 }];
   for (const opponent of match.opponents.slice(0, 2)) {
-    opponent.results[0] = { acTime: 30, attempts: 1 };
-    opponent.results[1] = { acTime: 60, attempts: 1 };
+    opponent.results[0] = { acTime: 30, attempts: [{ time: 30, accepted: true }] };
+    opponent.results[1] = { acTime: 60, attempts: [{ time: 60, accepted: true }] };
   }
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
   await page.reload();
   const firstBloods = page.locator('.team-problems button.first-blood');
   await expect(firstBloods).toHaveCount(2);
@@ -92,7 +102,6 @@ test('leaderboard highlights first blood and preserves tied winners after reload
   await expect(playerFirst).toHaveCSS('background-color', 'rgb(79, 112, 61)');
   await expect(page.locator('.rank-table .you .team-problems button').nth(1)).toHaveCSS('background-color', 'rgb(153, 170, 125)');
   const winner = await firstBloods.evaluateAll(buttons => buttons.map(button => button.closest('tr')!.textContent));
-  await page.screenshot({ path: 'test-results/first-blood.png', fullPage: true });
   await page.reload();
   await expect(firstBloods).toHaveCount(2);
   expect(await firstBloods.evaluateAll(buttons => buttons.map(button => button.closest('tr')!.textContent))).toEqual(winner);
@@ -116,7 +125,6 @@ test('screen-edge countdown follows contest time, pause, warning thresholds and 
   await expect(frame).toHaveJSProperty('clientWidth', 1366);
   await expect(frame).toHaveJSProperty('clientHeight', 768);
   await expect.poll(() => path.evaluate(element => (element as SVGPathElement).getBBox().width)).toBe(1356);
-  await page.screenshot({ path: 'test-results/countdown-half.png', animations: 'disabled' });
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
 
   await elapsed(page, 89);
@@ -127,7 +135,6 @@ test('screen-edge countdown follows contest time, pause, warning thresholds and 
   await expect(frame).toHaveCSS('color', 'rgb(179, 154, 75)');
   await elapsed(page, 1);
   await expect(frame).toHaveCSS('color', 'rgb(176, 103, 93)');
-  await page.screenshot({ path: 'test-results/countdown-critical.png', animations: 'disabled' });
   await elapsed(page, 30);
   await expect(path).toHaveAttribute('stroke-dasharray', '0 1000');
   await expect(page.locator('.result-modal')).toBeVisible();
@@ -138,11 +145,10 @@ test('lobby and deck edits allow fewer cards and obey owned copies and the 32-ca
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /下一站，校赛/ })).toBeVisible();
-  await page.screenshot({ path: 'test-results/lobby.png', fullPage: true });
   await page.getByRole('button', { name: '收藏', exact: true }).click();
   await page.locator('.deck-slots button').filter({ hasText: '枚举' }).click();
   await expect(page.locator('.deck-count')).toHaveText('23 / 32');
-  await expect(page.locator('.deck-state')).toHaveText('■ 可以参赛');
+  await expect(page.locator('.deck-state')).toHaveText('■ 可以参赛 · 点击或拖出');
   await page.getByRole('button', { name: '大厅', exact: true }).click();
   await expect(page.getByRole('button', { name: '参加比赛' })).toBeEnabled();
   await page.getByRole('button', { name: '收藏', exact: true }).click();
@@ -156,15 +162,35 @@ test('lobby and deck edits allow fewer cards and obey owned copies and the 32-ca
   expect(errors).toEqual([]);
 });
 
-for (const count of [0, 1, 23]) {
-  for (const eventId of ['school', 'provincial']) {
-    test(`${count}-card decks can enter ${eventId}`, async ({ page }) => {
+test('0-card decks cannot start a match while 1 and 23-card decks can enter', async ({ page }) => {
+  for (const eventId of ['school', 'provincial'] as const) {
+    const emptyProfile = createTestProfile();
+    emptyProfile.deck = [];
+    if (eventId === 'provincial') emptyProfile.mainIndex = 1;
+    await page.goto('/');
+    await page.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [storageKey, JSON.stringify({ profile: emptyProfile, match: null, result: null, openedPack: null })],
+    );
+    await page.reload();
+    const entry = eventId === 'school'
+      ? page.getByRole('button', { name: '参加比赛' })
+      : page.locator('.side-ticket').filter({ hasText: '省赛' });
+    await expect(entry).toBeDisabled();
+    await expect(page.locator('.ticket-bottom')).toContainText('请先开包并至少携带 1 张卡牌');
+  }
+
+  for (const count of [1, 23]) {
+    for (const eventId of ['school', 'provincial'] as const) {
       const profile = createTestProfile();
       profile.deck = profile.deck.slice(0, count);
       if (eventId === 'provincial') profile.mainIndex = 1;
       await page.clock.install();
       await page.goto('/');
-      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })]);
+      await page.evaluate(
+        ([key, value]) => localStorage.setItem(key, value),
+        [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })],
+      );
       await page.reload();
       const entry = eventId === 'school'
         ? page.getByRole('button', { name: '参加比赛' })
@@ -174,10 +200,10 @@ for (const count of [0, 1, 23]) {
       await expect(page.locator('.match-page')).toBeVisible();
       const match = (await state(page)).match;
       expect(match.eventId).toBe(eventId);
-      expect([...match.hand, ...match.deck].map(card => card.cardId).sort()).toEqual([...profile.deck].sort());
-    });
+      expect([...match.hand, ...match.deck].map((card: { cardId: string }) => card.cardId).sort()).toEqual([...profile.deck].sort());
+    }
   }
-}
+});
 
 test('collection drag and drop moves one copy in either direction and persists the deck', async ({ page }) => {
   await page.goto('/');
@@ -205,7 +231,10 @@ test('collection drag and drop respects deck capacity and owned copies', async (
   profile.deck.push(...Array(8).fill('enumerate'));
   profile.collection.enumerate += 8;
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })],
+  );
   await page.reload();
   await page.getByRole('button', { name: '收藏', exact: true }).click();
   const before = await state(page);
@@ -242,7 +271,10 @@ test('collection drag and drop supports adding to and removing the last card fro
   const profile = createTestProfile();
   profile.deck = [];
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })],
+  );
   await page.reload();
   await page.getByRole('button', { name: '收藏', exact: true }).click();
   await page.locator('.collection-cards').getByRole('button', { name: /^枚举，/ }).dragTo(page.locator('.deck-editor .empty-copy'));
@@ -254,33 +286,38 @@ test('collection drag and drop supports adding to and removing the last card fro
   expect((await state(page)).profile.collection).toEqual(profile.collection);
 });
 
-test('paused play moves cards immediately, freezes their timers and submits after resume', async ({ page }) => {
-  await start(page);
-  expect((await state(page)).match.problems[0].readProgress).toBe(0);
+test('pause is read-only: allows inspecting problems without mutating match state and restores active problem on resume', async ({ page }) => {
+  await start(page, true);
   await elapsed(page, 9);
   await expect(page.locator('.score-strip')).toBeVisible();
+
   await page.getByRole('button', { name: 'Ⅱ 暂停', exact: true }).click();
-  const paused = await state(page);
+  await expect(page.locator('.pause-banner')).toBeVisible();
+  await expect(page.locator('.hand-selection')).toHaveText('比赛暂停中 · 不可出牌或弃牌');
+
+  // Clicking another problem switches view to inspect without advancing or mutating match.currentProblem
+  await page.locator('.problem-button').nth(1).click();
+  await expect(page.locator('.problem-letter')).toHaveText('B');
+  expect((await state(page)).match.currentProblem).toBe(0);
+
+  await page.locator('.problem-button').nth(0).click();
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  await page.locator('.hand-cards .game-card').first().click();
+  await expect(page.getByRole('button', { name: '出牌 →', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '弃牌', exact: true })).toBeDisabled();
+
+  const paused = (await state(page)).match;
   await elapsed(page, 12);
-  expect((await state(page)).match.time).toBe(paused.match.time);
-  for (let i = 0; i < 4; i++) await page.locator('.hand-cards .game-card').nth(i).click();
-  await expect(page.locator('.hand-selection')).toHaveText('已选 4 张');
-  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
-  const played = (await state(page)).match;
-  expect(played.hand).toHaveLength(4);
-  expect(played.pendingActions).toEqual([]);
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(4);
-  await elapsed(page, 12);
-  expect((await state(page)).match).toEqual(played);
-  await page.getByRole('button', { name: '自动提交 ↵', exact: true }).click();
-  await expect(page.locator('.pending-strip')).toContainText('预约 A 提交');
+  expect((await state(page)).match).toEqual(paused);
+
+  // Switch to B while paused, then resume -> returns to A (match.currentProblem = 0)
+  await page.locator('.problem-button').nth(1).click();
+  await expect(page.locator('.problem-letter')).toHaveText('B');
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(4);
-  await elapsed(page, 28);
-  const after = await state(page);
-  expect(after.match.problems[0].attempts).toHaveLength(1);
-  expect(after.match.problems[0].submitQueued).toBe(false);
-  await page.screenshot({ path: 'test-results/match.png', fullPage: true });
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  expect((await state(page)).match.currentProblem).toBe(0);
+  await elapsed(page, 2);
+  expect((await state(page)).match.problems[1].readProgress).toBe(0);
 });
 
 test('automatic submission survives reload and switching and waits for all cards', async ({ page }) => {
@@ -291,7 +328,10 @@ test('automatic submission survives reload and switching and waits for all cards
   match.problems[0].difficulty = 3500;
   await page.clock.install();
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
   await page.reload();
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   for (const card of match.hand) await page.locator(`.hand-cards [data-card-uid="${card.uid}"]`).click();
@@ -305,8 +345,8 @@ test('automatic submission survives reload and switching and waits for all cards
   await expect(page.locator('.table-bottom')).toContainText('已设为自动提交');
   await page.reload();
   await expect(autoSubmit).toBeDisabled();
-  await page.locator('.problem-button').nth(1).click();
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+  await page.locator('.problem-button').nth(1).click();
   await elapsed(page, 5);
   expect((await state(page)).match.problems[0].attempts).toHaveLength(0);
   await elapsed(page, 1);
@@ -340,7 +380,7 @@ test('switching keeps independent reading progress and opponents keep moving', a
   await elapsed(page, 9);
   expect((await state(page)).match.problems[1].readProgress).toBeGreaterThan(1);
   await elapsed(page, 40);
-  expect((await state(page)).match.opponents.some((team: any) => team.results.some((p: any) => p.attempts > 0))).toBe(true);
+  expect((await state(page)).match.opponents.some((team: any) => team.results.some((p: any) => p.attempts.length > 0))).toBe(true);
 });
 
 test('drag hand card to table and table card to discard', async ({ page }) => {
@@ -361,8 +401,8 @@ test('cards keep resolving in order after switching problems and freeze while pa
   await start(page);
   await elapsed(page, 9);
   const game = (await state(page)).match;
-  const cards = game.hand.filter((card: { cardId: string }) => cardById[card.cardId].type === 'algorithm').slice(0, 2);
-  for (const card of cards) await page.locator(`.hand-cards [data-card-uid="${card.uid}"]`).click();
+  const algCards = game.hand.filter((card: { cardId: string }) => cardById[card.cardId].type === 'algorithm').slice(0, 2);
+  for (const card of algCards) await page.locator(`.hand-cards [data-card-uid="${card.uid}"]`).click();
   await page.getByRole('button', { name: '出牌 →', exact: true }).click();
   await elapsed(page, 1);
   await page.locator('.problem-button').nth(1).click();
@@ -373,7 +413,7 @@ test('cards keep resolving in order after switching problems and freeze while pa
   await elapsed(page, 10);
   expect((await state(page)).match).toEqual(paused);
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await elapsed(page, cards.reduce((sum: number, card: { cardId: string }) => sum + cardById[card.cardId].time, 0));
+  await elapsed(page, algCards.reduce((sum: number, card: { cardId: string }) => sum + cardById[card.cardId].time, 0));
   const resolved = (await state(page)).match.problems[0];
   expect(resolved.table.every((card: { active: boolean }) => card.active)).toBe(true);
   expect(resolved.attempts).toHaveLength(0);
@@ -422,7 +462,6 @@ test('finish, claim reward, reveal one card, reload, reveal rest and start next 
   expect(count((await state(page)).profile)).toBe(25);
   await page.getByRole('button', { name: '一键全开 →', exact: true }).click();
   expect(count((await state(page)).profile)).toBe(29);
-  await page.screenshot({ path: 'test-results/opened-pack.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: '收好，下一包。 →', exact: true }).click();
   await page.getByRole('button', { name: '大厅', exact: true }).click();
   await page.getByRole('button', { name: '开启下一季' }).click();
@@ -439,7 +478,10 @@ test('settled result survives reload without duplicating rewards', async ({ page
   match.time = 299;
   match.paused = true;
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
   await page.clock.install();
   await page.reload();
   await page.getByRole('button', { name: '▶ 继续比赛' }).click();
@@ -453,20 +495,7 @@ test('settled result survives reload without duplicating rewards', async ({ page
   expect(after.profile.history).toHaveLength(1);
 });
 
-test('resume follows the last paused switch instead of displaying a different active desk', async ({ page }) => {
-  await start(page);
-  await elapsed(page, 2);
-  await page.getByRole('button', { name: 'Ⅱ 暂停', exact: true }).click();
-  await page.locator('.problem-button').nth(1).click();
-  await expect(page.locator('.problem-letter')).toHaveText('B');
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.problem-letter')).toHaveText('B');
-  expect((await state(page)).match.currentProblem).toBe(1);
-  await elapsed(page, 2);
-  expect((await state(page)).match.problems[1].readProgress).toBe(2);
-});
-
-test('WA requires a changed table before another submission', async ({ page }) => {
+test('WA requires a changed table or order before another submission and adds Debug stack', async ({ page }) => {
   const profile = createTestProfile();
   const match = startMatch(profile, 'school', 222);
   const instance = match.hand.shift()!;
@@ -476,13 +505,17 @@ test('WA requires a changed table before another submission', async ({ page }) =
   match.problems[0].revision = 1;
   match.paused = true;
   await page.goto('/');
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })]);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
   await page.clock.install();
   await page.reload();
-  await page.getByRole('button', { name: '▶ 继续比赛' }).click();
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   await page.getByRole('button', { name: '提交 ↵', exact: true }).click();
   await elapsed(page, 5);
   expect((await state(page)).match.problems[0].attempts[0].result).toBe('WA');
+  await expect(page.locator('.risk-debug')).toHaveText('Debug ×1');
   await expect(page.getByRole('button', { name: '提交 ↵', exact: true })).toBeDisabled();
   await page.locator('.problem-button').nth(1).click();
   await elapsed(page, 10);
@@ -509,28 +542,6 @@ test('PC laptop viewport keeps hand actions and card values accessible', async (
   await expect(lastCard.locator('.card-stats')).toBeInViewport();
   const stats = await lastCard.locator('.card-stats').boundingBox();
   expect(stats!.y + stats!.height).toBeLessThanOrEqual(768);
-  await page.screenshot({ path: 'test-results/match-laptop.png', fullPage: true });
-});
-
-test('paused played cards leave the hand and can be discarded before resuming', async ({ page }) => {
-  await start(page);
-  await elapsed(page, 9);
-  await page.getByRole('button', { name: 'Ⅱ 暂停', exact: true }).click();
-  const { uid } = (await state(page)).match.hand.find(card => cardById[card.cardId].type === 'algorithm');
-  const first = page.locator(`.hand-cards [data-card-uid="${uid}"]`);
-  await first.click();
-  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
-  await expect(page.getByText('已预排', { exact: true })).toHaveCount(0);
-  await expect(page.locator(`.hand-cards [data-card-uid="${uid}"]`)).toHaveCount(0);
-  await expect(page.locator(`.table-cards [data-card-uid="${uid}"]`)).toHaveCount(1);
-  await expect(page.getByRole('button', { name: '出牌 →', exact: true })).toBeDisabled();
-  expect((await state(page)).match.pendingActions).toEqual([]);
-  await page.locator('.table-cards .card-discard').click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(0);
-  expect((await state(page)).match.discard.map(card => card.uid)).toContain(uid);
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(0);
-  expect((await state(page)).match.hand).toHaveLength(7);
 });
 
 test('table card details escape the scrolling desk and stay inside the viewport', async ({ page }) => {
@@ -549,7 +560,6 @@ test('table card details escape the scrolling desk and stay inside the viewport'
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(1366);
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(768);
-  await page.screenshot({ path: 'test-results/table-tooltip-laptop.png', fullPage: true, animations: 'disabled' });
   const discard = tableCard.locator('.card-discard');
   const discardBounds = await discard.boundingBox();
   const deskBounds = await page.locator('.table-cards').boundingBox();
@@ -558,3 +568,358 @@ test('table card details escape the scrolling desk and stay inside the viewport'
   await discard.click();
   await expect(page.locator('.table-cards .game-card')).toHaveCount(0);
 });
+
+// --- v2.0 Gameplay Features ---
+
+test('3-person-1-computer coding queue and focus-coding抢占机时上机', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'school', 55);
+  match.problems[0].readProgress = match.problems[0].readTime;
+  match.problems[1].readProgress = match.problems[1].readTime;
+  match.hand = [
+    { uid: 'q-a', cardId: 'knapsack' },
+    { uid: 'q-b', cardId: 'bfs' },
+  ];
+  match.paused = true;
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+
+  // Play card on Problem A -> A takes the single coding slot
+  await page.locator('.hand-cards [data-card-uid="q-a"]').click();
+  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
+  await expect(page.locator('.coding-chip')).toContainText('1/1 机时');
+  await expect(page.locator('.coding-inline-pill')).toContainText('正在敲代码');
+
+  // Switch to Problem B and play card -> B is queued behind A
+  await page.locator('.problem-button').nth(1).click();
+  await page.locator('.hand-cards [data-card-uid="q-b"]').click();
+  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
+  await expect(page.locator('.coding-banner.queued')).toContainText('排队等待机时中');
+
+  // Advance 2 minutes: only A progresses, B stays at 0
+  await elapsed(page, 2);
+  let current = (await state(page)).match;
+  expect(current.codingProblems).toEqual([0]);
+  expect(current.problems[0].table[0].progress).toBe(2);
+  expect(current.problems[1].table[0].progress).toBe(0);
+
+  // Click focus-coding on B -> B preempts A!
+  await page.getByRole('button', { name: /抢占机时上机/ }).click();
+  await expect(page.locator('.coding-inline-pill')).toContainText('正在敲代码');
+  await elapsed(page, 2);
+  current = (await state(page)).match;
+  expect(current.codingProblems).toEqual([1]);
+  expect(current.problems[1].table[0].progress).toBe(2);
+  expect(current.problems[0].table[0].progress).toBe(2);
+});
+
+test('ordered table evaluation and synergy multiplier strip update on play and reorder', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'school', 88);
+  match.problems[0].readProgress = match.problems[0].readTime;
+  match.problems[0].categories = ['基础算法'];
+  match.problems[0].table = [
+    { uid: 'ord-1', cardId: 'quick-sort', progress: 4, duration: 4, active: true },
+    { uid: 'ord-2', cardId: 'two-pointers', progress: 4, duration: 4, active: true },
+  ];
+  match.paused = true;
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+
+  await expect(page.locator('.score-formula')).toContainText('连击 1.32');
+  await expect(page.locator('.synergy-chip')).toContainText(['双指针：增益(快速排序) +100 +10%', '双指针：前置协同 +120 +12%']);
+  expect(await page.locator('.table-cards .table-synergy-svg path.table-synergy-path').count()).toBeGreaterThanOrEqual(2);
+  const scoreWithOrder = await page.locator('.score-value strong').textContent();
+
+  // Drag two-pointers to the left of quick-sort -> breaks both boost-right and requires-left!
+  const slots = page.locator('.table-cards .game-card');
+  const firstBox = (await slots.nth(0).boundingBox())!;
+  const secondBox = (await slots.nth(1).boundingBox())!;
+  await page.mouse.move(secondBox.x + 25, secondBox.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(firstBox.x + 8, firstBox.y + 35, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(page.locator('.score-formula')).toContainText('连击 1.10');
+  const scoreReversed = await page.locator('.score-value strong').textContent();
+  expect(Number(scoreReversed?.replace(/,/g, ''))).toBeLessThan(Number(scoreWithOrder?.replace(/,/g, '')));
+});
+
+test('4D risk warning chips (TLE/MLE/RE) and stress-test exact pass chance appear on table', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'school', 99);
+  match.modifiers = ['tight-tl', 'tight-ml'];
+  match.problems[0].readProgress = match.problems[0].readTime;
+  match.problems[0].categories = ['基础算法'];
+  match.problems[0].difficulty = 1000;
+  match.problems[0].debugStacks = 2;
+  match.problems[0].table = [
+    { uid: 'r-1', cardId: 'bubble-sort', progress: 5, duration: 5, active: true },
+    { uid: 'r-2', cardId: 'dfs', progress: 5, duration: 5, active: true },
+    { uid: 'r-3', cardId: 'knapsack', progress: 6, duration: 6, active: true },
+    { uid: 'r-4', cardId: 'sieve', progress: 5, duration: 5, active: true },
+    { uid: 'r-5', cardId: 'stress-test', progress: 2, duration: 2, active: true },
+  ];
+  match.paused = true;
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+
+  await expect(page.locator('.risk-pass')).toContainText('预计通过率');
+  await expect(page.locator('.risk-tle')).toContainText('TLE');
+  await expect(page.locator('.risk-mle')).toContainText('MLE');
+  await expect(page.locator('.risk-re')).toContainText('RE');
+  await expect(page.locator('.risk-debug')).toHaveText('Debug ×2');
+  await expect(page.locator('.modifier-chip')).toHaveCount(2);
+});
+
+test('frozen leaderboard and post-match ScrollboardModal step/skip into result-modal', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'regional', 77);
+  match.time = 299;
+  match.paused = true;
+  match.problems[0].acTime = 260;
+  match.problems[0].attempts = [{ time: 260, result: 'AC', verdict: 'AC', score: 2200 }];
+  match.opponents.forEach(opp => {
+    opp.target = opp.order.length;
+  });
+  match.opponents[0].results[0] = { attempts: [{ time: 255, accepted: true }], acTime: 255 };
+  match.opponents[1].results[1] = { attempts: [{ time: 270, accepted: false }, { time: 280, accepted: true }], acTime: 280 };
+
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+
+  await expect(page.locator('.freeze-chip')).toContainText('已封榜');
+  await expect(page.locator('.frozen-badge')).toContainText('FROZEN');
+  await expect(page.locator('.frozen-badge svg.pixel-art')).toBeVisible();
+  await expect(page.locator('.team-problems button.frozen-pending').first()).toHaveText('?');
+
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+  await elapsed(page, 2);
+
+  const scrollboard = page.locator('.scrollboard-modal');
+  await expect(scrollboard).toBeVisible();
+  await expect(scrollboard).toContainText('终榜揭晓');
+  await expect(scrollboard.locator('.scrollboard-table tbody tr[data-team-id]')).toHaveCount(match.opponents.length + 1);
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-gold .sb-medal-tag.zone-gold').first()).toHaveText('金');
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-silver .sb-medal-tag.zone-silver').first()).toHaveText('银');
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-bronze .sb-medal-tag.zone-bronze').first()).toHaveText('铜');
+  expect(await scrollboard.locator('.scrollboard-table tr.sb-zone-divider').count()).toBeGreaterThanOrEqual(3);
+  await page.getByRole('button', { name: '揭晓下一题 →', exact: true }).click();
+  await expect(scrollboard).toContainText('1 / 3 已揭晓');
+  await page.getByRole('button', { name: '跳过直达终榜', exact: true }).click();
+  await expect(scrollboard).toContainText('3 / 3 已揭晓');
+  await page.getByRole('button', { name: '查看结算 →', exact: true }).click();
+
+  await expect(scrollboard).toHaveCount(0);
+  await expect(page.locator('.result-modal')).toBeVisible();
+  const settled = await state(page);
+  expect(settled.profile.history[0].frozenFinal).toBe(true);
+  expect(settled.profile.history[0].ascension).toBe(0);
+});
+
+test('lobby displays contest modifiers, theme focus and ascension selector', async ({ page }) => {
+  const profile = createTestProfile();
+  profile.mainIndex = 2; // regional
+  profile.maxAscensionUnlocked = 4;
+  profile.ascension = 3;
+  profile.seasonModifiers = {
+    regional: ['theme-focus', 'tight-tl'],
+    provincial: ['fast-opponents'],
+  };
+  profile.seasonThemeCategory = '数据结构';
+
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match: null, result: null, openedPack: null })],
+  );
+  await page.reload();
+
+  await expect(page.locator('.ascension-bar')).toContainText('Lv.3');
+  await expect(page.locator('.ascension-bar')).toContainText('训练点 ×1.3');
+  await expect(page.locator('.ascension-locked-badge')).toContainText('本季已锁定 Lv.3');
+  await expect(page.locator('.modifier-badge.is-theme')).toContainText('主题专场');
+  await expect(page.locator('.modifier-badge.is-theme')).toContainText('数据结构');
+  await expect(page.locator('.modifier-badge', { hasText: '卡常专场' })).toBeVisible();
+  await expect(page.locator('.side-ticket .modifier-pill', { hasText: '快节奏赛场' })).toBeVisible();
+});
+
+test('hand highlights match/synergy cards, selection shows score preview and table synergy renders SVG paths', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'school', 101);
+  match.problems[0].readProgress = match.problems[0].readTime;
+  match.problems[0].categories = ['基础算法'];
+  match.problems[0].table = [
+    { uid: 't-sieve', cardId: 'sieve', progress: 5, duration: 5, active: true },
+  ];
+  match.hand = [
+    { uid: 'h-match', cardId: 'enumerate' },
+    { uid: 'h-syn', cardId: 'gcd' },
+    { uid: 'h-plain', cardId: 'bfs' },
+  ];
+  match.paused = true;
+
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+
+  const matchCard = page.locator('.hand-cards [data-card-uid="h-match"]');
+  const synCard = page.locator('.hand-cards [data-card-uid="h-syn"]');
+  const plainCard = page.locator('.hand-cards [data-card-uid="h-plain"]');
+
+  await expect(matchCard).toHaveClass(/is-match-highlight/);
+  await expect(matchCard).not.toHaveClass(/synergy-ready/);
+  await expect(synCard).toHaveClass(/synergy-ready/);
+  await expect(synCard.locator('.card-synergy-badge.is-ready')).toBeVisible();
+  await expect(plainCard).not.toHaveClass(/is-match-highlight/);
+  await expect(plainCard).not.toHaveClass(/synergy-ready/);
+
+  await expect(page.locator('.score-preview')).toHaveCount(0);
+  await synCard.click();
+  const preview = page.locator('.score-headline .score-preview');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('→');
+  await expect(preview).toHaveClass(/up/);
+
+  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
+  await elapsed(page, 6);
+  await expect(page.locator('.table-cards .table-synergy-svg path.table-synergy-path')).toHaveCount(1);
+});
+
+test('match keyboard shortcuts control pause, speed, problem switch and clear selection without affecting inputs', async ({ page }) => {
+  await start(page, true);
+  await elapsed(page, 9);
+
+  // 1-4 speed shortcuts
+  const slider = page.getByRole('slider', { name: '比赛速度' });
+  await page.keyboard.press('1');
+  await expect(slider).toHaveAttribute('aria-valuetext', '0.5x');
+  await page.keyboard.press('3');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2x');
+  await page.keyboard.press('4');
+  await expect(slider).toHaveAttribute('aria-valuetext', '4x');
+  await page.keyboard.press('2');
+  await expect(slider).toHaveAttribute('aria-valuetext', '1x');
+
+  // w/s switch active problem
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  await page.keyboard.press('s');
+  await expect(page.locator('.problem-letter')).toHaveText('B');
+  await page.keyboard.press('w');
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+
+  // Escape clears hand selection
+  await page.locator('.hand-cards .game-card').first().click();
+  await expect(page.locator('.hand-selection')).toContainText('已选 1 张');
+  await expect(page.locator('.score-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hand-selection')).toContainText('点击多选');
+  await expect(page.locator('.score-preview')).toHaveCount(0);
+
+  // Space toggles pause/resume when focus is outside interactive buttons
+  await page.locator('.problem-heading').click();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toBeVisible();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toHaveCount(0);
+
+  // Shortcuts do not hijack when an <input> is focused
+  await slider.focus();
+  await page.keyboard.press('s');
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toHaveCount(0);
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }]) {
+  test(`viewport ${viewport.width}x${viewport.height} keeps card-stats inside viewport and all 5 table cards unclipped`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const profile = createTestProfile();
+    const match = startMatch(profile, 'school', 303);
+    match.problems[0].readProgress = match.problems[0].readTime;
+    match.problems[0].table = [
+      { uid: 'v-1', cardId: 'quick-sort', progress: 4, duration: 4, active: true },
+      { uid: 'v-2', cardId: 'two-pointers', progress: 4, duration: 4, active: true },
+      { uid: 'v-3', cardId: 'prefix-sum', progress: 5, duration: 5, active: true },
+      { uid: 'v-4', cardId: 'enumerate', progress: 4, duration: 4, active: true },
+      { uid: 'v-5', cardId: 'template', progress: 2, duration: 2, active: true },
+    ];
+    match.paused = true;
+
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    await page.goto('/');
+    await page.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+    );
+    await page.reload();
+
+    const handStats = await page.locator('.hand-cards .game-card .card-stats').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(handStats).toHaveLength(8);
+    for (const box of handStats) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    const deskBox = (await page.locator('.table-cards').boundingBox())!;
+    const tableCards = await page.locator('.table-cards .game-card').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(tableCards).toHaveLength(5);
+    for (const box of tableCards) {
+      expect(box.x).toBeGreaterThanOrEqual(deskBox.x - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(deskBox.x + deskBox.width + 1);
+      expect(box.y).toBeGreaterThanOrEqual(deskBox.y - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(deskBox.y + deskBox.height + 1);
+    }
+
+    const tableStats = await page.locator('.table-cards .game-card .card-stats').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(tableStats).toHaveLength(5);
+    for (const box of tableStats) {
+      expect(box.y + box.height).toBeLessThanOrEqual(deskBox.y + deskBox.height + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    const pileHints = await page.locator('.card-pile .pile-hint').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(pileHints).toHaveLength(2);
+    for (const box of pileHints) {
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+  });
+}

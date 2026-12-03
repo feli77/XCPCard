@@ -14,6 +14,7 @@ export function PackModel({ guarantee = 0 }: { guarantee?: number }) {
     >
       <div className={`sealed-pack rarity-${guarantee}`}>
         <i className="pack-seal pack-seal-top" aria-hidden="true" />
+        <i className="pack-tear-strip" aria-hidden="true" />
         <i className="pack-seal pack-seal-bottom" aria-hidden="true" />
         <span>XCPCard</span>
         <PixelArt kind="trophy" />

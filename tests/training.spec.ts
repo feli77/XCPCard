@@ -1,17 +1,23 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { cards } from '../src/content/data';
-import { advanceMatch, startMatch } from '../src/game/engine';
-import { createTestProfile } from './fixtures';
+import { cards, events } from '../src/content/data';
+import { calculateTrainingPoints } from '../src/game/economy';
+import { advanceMatch, standings, startMatch } from '../src/game/engine';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 import type { Profile } from '../src/game/types';
 
 async function state(page: Page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('xcpcard-save')!) as { profile: Profile });
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)!) as { profile: Profile }, STORAGE_KEY);
 }
+
 async function load(page: Page, profile = createTestProfile(), match: unknown = null) {
   await page.goto('/');
-  await page.evaluate(session => localStorage.setItem('xcpcard-save', JSON.stringify(session)), { profile, match, result: null, openedPack: null });
+  await page.evaluate(
+    ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+    { key: STORAGE_KEY, session: { profile, match, result: null, openedPack: null } },
+  );
   await page.reload();
 }
+
 async function drag(page: Page, source: Locator) {
   await source.scrollIntoViewIfNeeded();
   const a = (await source.boundingBox())!;
@@ -47,18 +53,18 @@ test('加训兑换、限购、类别拆包和余额持久化', async ({ page }) 
   await expect(page.locator('.reveal-rarity')).toHaveCount(5);
   await page.getByRole('button', { name: '收好，下一包。 →', exact: true }).click();
   updated = (await state(page)).profile;
-  expect(updated.packs).toHaveLength(0);
+  expect(updated.packs.filter(p => p.eventId === 'training')).toHaveLength(0);
 });
 
-test('余额不足时不能兑换；旧档补充首轮，刷新不换货', async ({ page }) => {
-  const { trainingPoints, trainingOffers, ...old } = createTestProfile();
-  await load(page, old as Profile);
+test('余额不足时不能兑换，刷新不换货', async ({ page }) => {
+  const profile = createTestProfile();
+  await load(page, profile);
   await page.getByRole('button', { name: '加训', exact: true }).click();
   await expect(page.locator('.training-item button:disabled')).toHaveCount(8);
-  const profile = (await state(page)).profile;
-  expect(profile.trainingPoints).toBe(0);
+  const saved = (await state(page)).profile;
+  expect(saved.trainingPoints).toBe(0);
   await page.reload();
-  expect((await state(page)).profile).toEqual(profile);
+  expect((await state(page)).profile).toEqual(saved);
 });
 
 test('回炉低稀有度副本，紫卡取消和确认，卡组同步', async ({ page }) => {
@@ -88,13 +94,21 @@ test('回炉低稀有度副本，紫卡取消和确认，卡组同步', async ({
   expect((await state(page)).profile.trainingPoints).toBe(60);
 });
 
-test('比赛结算发点和刷新只执行一次', async ({ page }) => {
+test('比赛结算动态发放训练点并刷新一次', async ({ page }) => {
   const profile = createTestProfile();
+  profile.ascension = 2;
   const match = advanceMatch(startMatch(profile, 'school', 42), 300);
+  match.problems[0].acTime = 12;
+  match.problems[0].attempts = [{ time: 12, result: 'AC', verdict: 'AC', score: 1500 }];
+  const school = events.find(e => e.id === 'school')!;
+  const ranking = standings(match, { respectFreeze: false });
+  const player = ranking.find(row => row.player)!;
+  const firstBloods = player.problems.filter(p => p.firstBlood).length;
+  const expectedPoints = calculateTrainingPoints(school, player, ranking, firstBloods, match.ascension);
   await load(page, profile, match);
-  await expect(page.locator('.reward-label').getByLabel('+100 训练点', { exact: true })).toBeVisible();
+  await expect(page.locator('.reward-label').getByLabel(`+${expectedPoints} 训练点`, { exact: true })).toBeVisible();
   const updated = (await state(page)).profile;
-  expect(updated.trainingPoints).toBe(100);
+  expect(updated.trainingPoints).toBeGreaterThan(20);
   expect(updated.trainingOffers).not.toEqual(profile.trainingOffers);
   await page.reload();
   expect((await state(page)).profile).toEqual(updated);
@@ -106,7 +120,6 @@ test('1040px 窄屏加训页可完整展示', async ({ page }) => {
   await page.getByRole('button', { name: '加训', exact: true }).click();
   await expect(page.getByRole('heading', { name: '重点突破' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1040);
-  await page.screenshot({ path: 'test-results/training-narrow.png', fullPage: true });
 });
 
 test('训练点用图标显示，连续回炉会重新播放增加提示，读档不播放', async ({ page }) => {
@@ -121,7 +134,6 @@ test('训练点用图标显示，连续回炉会重新播放增加提示，读�
   await expect(page.locator('.training-balance').getByLabel('5 训练点', { exact: true })).toBeVisible();
   await expect(page.locator('.training-change')).toHaveText('+5');
   expect(await page.locator('.training-change').evaluate(el => getComputedStyle(el).animationName)).toBe('training-point-change');
-  await page.screenshot({ path: 'test-results/training-point-change.png' });
   await drag(page, page.locator('.collection-cards .game-card'));
   await expect(page.locator('.training-balance').getByLabel('10 训练点', { exact: true })).toBeVisible();
   await expect(page.locator('.training-change')).toHaveText('+5');

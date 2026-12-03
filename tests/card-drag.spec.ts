@@ -1,9 +1,9 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { cardById, startMatch } from '../src/game/engine';
-import { createTestProfile } from './fixtures';
+import { createTestProfile, STORAGE_KEY } from './fixtures';
 import type { Match, Profile } from '../src/game/types';
 
-const storageKey = 'xcpcard-save';
+const storageKey = STORAGE_KEY;
 
 async function state(page: Page): Promise<{ profile: Profile; match: Match }> {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), storageKey);
@@ -16,7 +16,7 @@ async function load(page: Page, profile = createTestProfile(), match: Match | nu
   await page.goto('/');
 }
 
-async function matchFixture(page: Page, tableCount = 0) {
+async function matchFixture(page: Page, tableCount = 0, paused = false) {
   const profile = createTestProfile();
   const match = startMatch(profile, 'school', 492);
   match.paused = true;
@@ -26,6 +26,14 @@ async function matchFixture(page: Page, tableCount = 0) {
   }));
   await load(page, profile, match);
   await expect(page.getByRole('button', { name: '▶ 继续比赛', exact: true })).toBeVisible();
+  if (!paused) {
+    await page.getByRole('slider', { name: '比赛速度' }).press('Home');
+    await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Ⅱ 暂停', exact: true })).toBeVisible();
+    await page.locator('[data-card-slot]').evaluateAll(slots =>
+      Promise.all(slots.flatMap(slot => slot.getAnimations().map(animation => animation.finished))),
+    );
+  }
   return match;
 }
 
@@ -231,7 +239,7 @@ test('hovering a fanned hand reveals the card, makes room on both sides and keep
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 });
 
-test('hand card follows the pointer, tilts with movement and moves to the table while paused', async ({ page }) => {
+test('hand card follows the pointer, tilts with movement and moves to the table immediately', async ({ page }) => {
   const initial = await matchFixture(page);
   const slots = page.locator('.hand-card-slot');
   const source = slots.nth(0).locator('.game-card');
@@ -262,13 +270,9 @@ test('hand card follows the pointer, tilts with movement and moves to the table 
   await releaseOn(page, page.locator('.table-panel .problem-heading'));
   const after = (await state(page)).match;
   expect(after.hand).toEqual(initial.hand.slice(1));
-  expect(after.pendingActions).toEqual([]);
   expect(after.problems[0].table.map(card => card.uid)).toEqual([initial.hand[0].uid]);
   await expect(page.locator('.table-cards .game-card')).toHaveCount(1);
-  await expect(page.getByText('已预排', { exact: true })).toHaveCount(0);
   await expect(page.locator('.hand-selection')).toHaveText('点击多选 · 拖放出牌');
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(1);
   expect((await state(page)).match.hand).toHaveLength(7);
   const fan = (await page.locator('.hand-fan').boundingBox())!;
   const panel = (await page.locator('.hand-cards').boundingBox())!;
@@ -298,7 +302,6 @@ test('cancelled and outside hand drags restore the card without selecting it, th
   await expectPosition(slots.nth(0), initialBounds);
   await expectPosition(next, nextBounds);
   expect((await state(page)).match.hand).toEqual(initial.hand);
-  expect((await state(page)).match.pendingActions).toEqual([]);
   await expect(source).not.toHaveClass(/selected/);
   await source.click();
   await expect(source).toHaveClass(/selected/);
@@ -306,7 +309,7 @@ test('cancelled and outside hand drags restore the card without selecting it, th
   await expect(source).not.toHaveClass(/selected/);
 });
 
-test('dragging selected cards moves the batch immediately and allows discarding it while paused', async ({ page }) => {
+test('dragging selected cards moves the batch immediately and allows discarding to the discard pile', async ({ page }) => {
   const initial = await matchFixture(page);
   const hand = page.locator('.hand-cards .game-card');
   await hand.nth(0).click();
@@ -322,10 +325,8 @@ test('dragging selected cards moves the batch immediately and allows discarding 
   await releaseOn(page, page.locator('.table-panel .problem-heading'));
   const played = (await state(page)).match;
   await expect(page.locator('.card-flight-play')).toHaveCount(0);
-  expect(played.pendingActions).toEqual([]);
   expect(played.problems[0].table.map(card => card.uid)).toEqual(initial.hand.slice(0, 3).map(card => card.uid));
   expect(played.hand).toEqual(initial.hand.slice(3));
-  await expect(page.getByText('已预排', { exact: true })).toHaveCount(0);
   const tableCard = page.locator('.table-cards .game-card').first();
   await expect(tableCard).toHaveAttribute('data-draggable', 'true');
   await lift(page, tableCard);
@@ -334,19 +335,15 @@ test('dragging selected cards moves the batch immediately and allows discarding 
     cardById[initial.hand[0].cardId].type === 'algorithm' ? [initial.hand[0].uid] : [],
   );
   await expect(page.locator('.table-cards .game-card')).toHaveCount(2);
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(2);
   expect((await state(page)).match.hand).toHaveLength(5);
 });
 
 test('hand selection and dragging respect the remaining table slots', async ({ page }) => {
-  await page.clock.install();
   const initial = await matchFixture(page, 4);
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   const hand = page.locator('.hand-cards .game-card');
   await hand.nth(0).click();
   await hand.nth(1).click();
-  await expect(page.locator('.hand-selection')).toHaveText('已选 1 张');
+  await expect(page.locator('.hand-selection')).toContainText('已选 1 张');
   await expect(hand.nth(0)).toHaveClass(/selected/);
   await expect(hand.nth(1)).not.toHaveClass(/selected/);
   await hand.nth(0).click();
@@ -364,33 +361,22 @@ test('hand selection and dragging respect the remaining table slots', async ({ p
   await expect(page.locator('.table-cards .game-card')).toHaveCount(5);
 });
 
-test('paused plays fill table slots immediately and table discards release them', async ({ page }) => {
-  await page.clock.install();
-  const initial = await matchFixture(page, 4);
-  const hand = page.locator('.hand-cards .game-card');
-  await hand.nth(0).click();
-  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(5);
-  await hand.nth(1).click();
-  await expect(hand.nth(1)).not.toHaveClass(/selected/);
+test('read-only pause disables hand and table card dragging and action buttons', async ({ page }) => {
+  const initial = await matchFixture(page, 2, true);
+  await expect(page.locator('.pause-banner')).toBeVisible();
+  await expect(page.locator('.hand-cards .game-card').first()).not.toHaveAttribute('data-draggable');
+  await expect(page.locator('.table-cards .game-card').first()).not.toHaveAttribute('data-draggable');
+  await expect(page.locator('.table-cards .card-discard')).toHaveCount(0);
+  await page.locator('.hand-cards .game-card').first().click();
   await expect(page.getByRole('button', { name: '出牌 →', exact: true })).toBeDisabled();
-  await lift(page, hand.nth(1));
-  await releaseOn(page, page.locator('.table-panel .problem-heading'));
-  expect((await state(page)).match.pendingActions).toEqual([]);
-  expect((await state(page)).match.hand).toHaveLength(initial.hand.length - 1);
-  await page.locator('.table-cards .card-discard').first().click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(4);
-  await hand.nth(1).click();
-  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
-  expect((await state(page)).match.pendingActions).toEqual([]);
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-  await expect(page.locator('.table-cards .game-card')).toHaveCount(5);
-  expect((await state(page)).match.hand).toHaveLength(initial.hand.length - 2);
+  await expect(page.getByRole('button', { name: '弃牌', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '自动提交 ↵', exact: true })).toBeDisabled();
+  expect((await state(page)).match.hand).toEqual(initial.hand);
+  expect((await state(page)).match.problems[0].table).toEqual(initial.problems[0].table);
 });
 
 test('table cards keep their positions during dragging and fill the gap only after a drop', async ({ page }) => {
   const initial = await matchFixture(page, 3);
-  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
   const table = page.locator('.table-cards .game-card');
   const source = table.nth(0);
   const next = table.nth(1);
@@ -414,8 +400,14 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 100
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await matchFixture(page);
+    const minHandWidth = viewport.height <= 820
+      ? Math.min(132, Math.max(110, Math.floor(viewport.width * 0.088)))
+      : Math.min(148, Math.max(114, Math.floor(viewport.width * 0.09)));
+    const minTableWidth = viewport.height <= 820
+      ? Math.min(128, Math.max(108, Math.floor(viewport.width * 0.086)))
+      : Math.min(134, Math.max(108, Math.floor(viewport.width * 0.086)));
     expect(await page.locator('.hand-cards .game-card').first().evaluate(element => element.offsetWidth))
-      .toBeGreaterThan(Math.min(145, Math.max(108, viewport.width * 0.092)));
+      .toBeGreaterThanOrEqual(minHandWidth);
     for (let count = 1; count <= 5; count++) {
       await page.locator('.hand-cards .game-card').first().click();
       await page.getByRole('button', { name: '出牌 →', exact: true }).click();
@@ -425,52 +417,46 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 100
       const cards = page.locator('.table-cards .game-card');
       const first = (await cards.first().boundingBox())!;
       const last = (await cards.last().boundingBox())!;
-      expect(first.width).toBeGreaterThanOrEqual(128);
+      expect(first.width).toBeGreaterThanOrEqual(minTableWidth);
       expect(first.y).toBeCloseTo(last.y, 0);
       const desk = (await page.locator('.table-cards').boundingBox())!;
       expect(first.x).toBeGreaterThan(desk.x);
       expect(last.x + last.width).toBeLessThan(desk.x + desk.width);
     }
-    if (viewport.width === 1440) await page.screenshot({ path: 'test-results/table-centered.png', fullPage: true });
   });
 }
 
-for (const paused of [false, true]) {
-  test(`table drag reorders cards in both directions and into the middle while ${paused ? 'paused' : 'running'}`, async ({ page }) => {
-    await page.clock.install();
-    const initial = await matchFixture(page, 4);
-    if (!paused) await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
-    const uids = initial.problems[0].table.map(card => card.uid);
-    const cards = page.locator('.table-cards .game-card');
-    const source = page.locator(`[data-card-uid="${uids[0]}"]`);
-    const right = (await cards.last().boundingBox())!;
-    await lift(page, source);
-    await page.mouse.move(right.x + right.width - 8, right.y + 35);
-    await page.mouse.up();
-    await expect(page.locator('.is-dragging')).toHaveCount(0);
-    expect((await state(page)).match.problems[0].table.map(card => card.uid)).toEqual([...uids.slice(1), uids[0]]);
-    await page.locator('.table-card-slot').evaluateAll(slots => slots.forEach(slot => slot.getAnimations().forEach(animation => animation.finish())));
-    await expectTableCentered(page);
+test('table drag reorders cards in both directions and into the middle while running', async ({ page }) => {
+  const initial = await matchFixture(page, 4);
+  const uids = initial.problems[0].table.map(card => card.uid);
+  const cards = page.locator('.table-cards .game-card');
+  const source = page.locator(`[data-card-uid="${uids[0]}"]`);
+  const right = (await cards.last().boundingBox())!;
+  await lift(page, source);
+  await page.mouse.move(right.x + right.width - 8, right.y + 35);
+  await page.mouse.up();
+  await expect(page.locator('.is-dragging')).toHaveCount(0);
+  expect((await state(page)).match.problems[0].table.map(card => card.uid)).toEqual([...uids.slice(1), uids[0]]);
+  await page.locator('.table-card-slot').evaluateAll(slots => slots.forEach(slot => slot.getAnimations().forEach(animation => animation.finish())));
+  await expectTableCentered(page);
 
-    const left = (await cards.first().boundingBox())!;
-    await lift(page, source);
-    await page.mouse.move(left.x + 8, left.y + 35);
-    await page.mouse.up();
-    expect((await state(page)).match.problems[0].table.map(card => card.uid)).toEqual(uids);
-    await page.locator('.table-card-slot').evaluateAll(slots => slots.forEach(slot => slot.getAnimations().forEach(animation => animation.finish())));
+  const left = (await cards.first().boundingBox())!;
+  await lift(page, source);
+  await page.mouse.move(left.x + 8, left.y + 35);
+  await page.mouse.up();
+  expect((await state(page)).match.problems[0].table.map(card => card.uid)).toEqual(uids);
+  await page.locator('.table-card-slot').evaluateAll(slots => slots.forEach(slot => slot.getAnimations().forEach(animation => animation.finish())));
 
-    const middle = (await page.locator('.table-card-slot').nth(1).boundingBox())!;
-    await lift(page, cards.last());
-    await page.mouse.move(middle.x + middle.width / 2 + 10, middle.y + 35);
-    await page.mouse.up();
-    const reordered = (await state(page)).match;
-    expect(reordered.problems[0].table.map(card => card.uid)).toEqual([uids[0], uids[1], uids[3], uids[2]]);
-    expect(reordered.pendingActions).toEqual([]);
-    expect(reordered.discard).toEqual(initial.discard);
-    expect(reordered.hand).toEqual(initial.hand);
-    await expect(page.locator('.card-drag-placeholder')).toHaveCount(0);
-  });
-}
+  const middle = (await page.locator('.table-card-slot').nth(1).boundingBox())!;
+  await lift(page, cards.last());
+  await page.mouse.move(middle.x + middle.width / 2 + 10, middle.y + 35);
+  await page.mouse.up();
+  const reordered = (await state(page)).match;
+  expect(reordered.problems[0].table.map(card => card.uid)).toEqual([uids[0], uids[1], uids[3], uids[2]]);
+  expect(reordered.discard).toEqual(initial.discard);
+  expect(reordered.hand).toEqual(initial.hand);
+  await expect(page.locator('.card-drag-placeholder')).toHaveCount(0);
+});
 
 test('automatic acceptance cancels a lifted table card immediately when its source is removed', async ({ page }) => {
   const profile = createTestProfile();

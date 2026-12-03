@@ -1,0 +1,412 @@
+/* Card tactile finishes, rarity surfaces, decluttered badges, and codex states */
+
+.game-card .card-top {
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.4px;
+}
+
+.game-card .card-categories {
+  min-width: 0;
+  font-size: 9px;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-card .card-rarity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 0;
+}
+
+.game-card .active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #557a3c;
+  box-shadow: 0 0 0 2px #dce7d1;
+  flex-shrink: 0;
+}
+
+.game-card.rarity-7 .active-dot {
+  background: #92c372;
+  box-shadow: 0 0 0 2px rgba(146, 195, 114, 0.28);
+}
+
+.game-card .card-art {
+  padding: 12px 16px;
+}
+
+.game-card .card-art-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.game-card .card-synergy-badge {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font: 700 9px var(--mono);
+  background: #e4ebd9;
+  border: 1px solid #9eb289;
+  color: #3f572e;
+  line-height: 1.15;
+  z-index: 2;
+}
+
+.game-card .card-synergy-badge.is-ready {
+  box-shadow: 0 0 0 1px rgba(105, 126, 85, 0.22);
+  animation: synergyPulse 2.1s ease-in-out infinite;
+}
+
+.game-card .dice-badge {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font: 700 9.5px var(--mono);
+  line-height: 1.15;
+  background: #485b3a;
+  color: #faf8f2;
+  border: 1px solid #35442a;
+  box-shadow: 1px 1px 0 rgba(48, 47, 42, 0.2);
+  z-index: 2;
+}
+
+.game-card .art-meta-corner {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 26px);
+  z-index: 2;
+}
+
+.game-card .art-risk-badge {
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1.15;
+  font-weight: 700;
+  border: 1px solid;
+  white-space: nowrap;
+}
+
+.game-card .art-ability-dot {
+  font-size: 9.5px;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.game-card .art-corner {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font: 9px var(--mono);
+  line-height: 1.1;
+  opacity: 0.72;
+  z-index: 2;
+}
+
+.game-card .card-discard {
+  z-index: 3;
+}
+
+.game-card .score-pop {
+  z-index: 4;
+}
+
+.game-card.selected::after {
+  z-index: 3;
+}
+
+/* State highlights */
+.game-card.is-match-highlight:not(.is-locked) {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--rarity));
+  box-shadow:
+    0 0 0 2px rgba(105, 126, 85, 0.22),
+    3px 4px 0 #c9cbbd;
+}
+
+.game-card.is-match-highlight:not(.is-locked) .card-categories {
+  background: #e4ebd9;
+  color: #3f572e;
+  border: 1px solid #b5c69e;
+  border-radius: 2px;
+  padding: 0 4px;
+}
+
+.game-card.rarity-7.is-match-highlight:not(.is-locked) .card-categories {
+  background: #35462c;
+  color: #cde2bb;
+  border-color: #6b8858;
+}
+
+.game-card.is-active:not(.is-locked) {
+  border-color: color-mix(in srgb, #63824c 65%, var(--rarity));
+  box-shadow:
+    0 0 0 2px rgba(105, 126, 85, 0.26),
+    3px 3px 0 #cfcbb9;
+}
+
+.game-card.selected:not(.is-locked) {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    4px 10px 0 #c9c6b7;
+}
+
+/* Unowned codex card */
+.game-card.is-locked {
+  cursor: default;
+  background: #edeae0;
+  border-color: #bdb8aa;
+  color: #6c6656;
+  box-shadow: 2px 2px 0 #dad5c8;
+}
+
+.game-card.is-locked:hover {
+  translate: none;
+  scale: 1;
+  box-shadow: 2px 2px 0 #dad5c8;
+}
+
+.game-card.is-locked .card-top,
+.game-card.is-locked .card-categories,
+.game-card.is-locked .card-rarity-label,
+.game-card.is-locked .card-stats b small,
+.game-card.is-locked .card-stats > span {
+  color: #6c6656;
+}
+
+.game-card.is-locked .card-stats {
+  border-color: #d6d1c3;
+}
+
+.game-card.is-locked .card-art {
+  border-color: #ccc6b7;
+  background-color: #e4e0d4;
+  background-image: none;
+  color: #8c8676;
+}
+
+.game-card.is-locked .card-art-svg {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+.game-card .card-locked-tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #4d4a40;
+  color: #f6f3ea;
+  border: 1px solid #302f2a;
+  font: 700 10px var(--sans);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  box-shadow: 1px 1px 0 rgba(48, 47, 42, 0.25);
+  z-index: 3;
+}
+
+/* Rarity 0-1: crisp matte draft paper */
+.game-card.rarity-0:not(.is-locked),
+.game-card.rarity-1:not(.is-locked) {
+  background-color: #fbfaf5;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(235, 230, 216, 0.18));
+  box-shadow: 3px 3px 0 #d6d1c4;
+}
+
+.game-card.rarity-1:not(.is-locked) {
+  background-color: #f8f7f0;
+}
+
+/* Rarity 2-3: subtle double inner frame border */
+.game-card.rarity-2:not(.is-locked)::before,
+.game-card.rarity-3:not(.is-locked)::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--rarity) 36%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.game-card.rarity-3:not(.is-locked)::before {
+  border-color: color-mix(in srgb, var(--rarity) 48%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255, 253, 246, 0.7);
+}
+
+/* Rarity 4-5: diagonal stamped corner accent + dynamic holographic diagonal sheen */
+.game-card.rarity-4:not(.is-locked),
+.game-card.rarity-5:not(.is-locked) {
+  background-color: #fbf9f2;
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--rarity) 24%, transparent) 0 11px, transparent 11.5px),
+    linear-gradient(-45deg, color-mix(in srgb, var(--rarity) 20%, transparent) 0 10px, transparent 10.5px);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--rarity) 28%, transparent),
+    3px 3px 0 #cfc9b8;
+}
+
+.game-card.rarity-4:not(.is-locked)::before,
+.game-card.rarity-5:not(.is-locked)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  background:
+    radial-gradient(
+      circle at var(--shine-x, 50%) var(--shine-y, 50%),
+      rgba(255, 252, 240, 0.45),
+      transparent 56%
+    ),
+    linear-gradient(
+      122deg,
+      transparent 20%,
+      rgba(255, 250, 232, 0.36) 36%,
+      color-mix(in srgb, var(--rarity) 20%, transparent) 49%,
+      rgba(255, 248, 224, 0.32) 62%,
+      transparent 78%
+    );
+  background-size: 100% 100%, 220% 220%;
+  background-position: center, var(--shine-x, 50%) var(--shine-y, 50%);
+}
+
+.game-card.rarity-4:not(.is-locked):hover::before,
+.game-card.rarity-5:not(.is-locked):hover::before {
+  opacity: 1;
+}
+
+/* Rarity 6-7: corner circuit marks + subtle metallic paper sheen + refined border contrast */
+.game-card.rarity-6:not(.is-locked) {
+  border: 3px double color-mix(in srgb, var(--rarity) 82%, #4a2a2d);
+  background-color: #faf7f0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--rarity) 24%, transparent),
+    3px 3px 0 #c9bfb0;
+}
+
+.game-card.rarity-7:not(.is-locked) {
+  background-color: #322e2b;
+  color: #f3eee2;
+  border: 2px solid #a74b56;
+  box-shadow:
+    inset 0 0 0 1px rgba(235, 200, 170, 0.22),
+    3px 3px 0 #a35d61;
+}
+
+.game-card.rarity-6:not(.is-locked) .card-art::after,
+.game-card.rarity-7:not(.is-locked) .card-art::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 7px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 0 / 1px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 7px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 1px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 7px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 1px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 7px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 1px 7px no-repeat;
+  opacity: 0.45;
+}
+
+.game-card.rarity-6:not(.is-locked)::before,
+.game-card.rarity-7:not(.is-locked)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.45;
+  transition: opacity 180ms ease;
+  background:
+    radial-gradient(
+      circle at var(--shine-x, 30%) var(--shine-y, 24%),
+      rgba(255, 244, 222, 0.28),
+      transparent 55%
+    ),
+    linear-gradient(
+      130deg,
+      transparent 18%,
+      rgba(246, 224, 192, 0.2) 40%,
+      rgba(255, 250, 238, 0.3) 50%,
+      rgba(220, 185, 152, 0.16) 60%,
+      transparent 82%
+    );
+  background-size: 100% 100%, 220% 220%;
+  background-position: center, var(--shine-x, 30%) var(--shine-y, 24%);
+}
+
+.game-card.rarity-7:not(.is-locked)::before {
+  background:
+    radial-gradient(
+      circle at var(--shine-x, 30%) var(--shine-y, 24%),
+      rgba(248, 212, 176, 0.24),
+      transparent 54%
+    ),
+    linear-gradient(
+      130deg,
+      transparent 18%,
+      rgba(228, 176, 146, 0.18) 42%,
+      rgba(255, 232, 206, 0.26) 50%,
+      rgba(198, 128, 128, 0.16) 58%,
+      transparent 82%
+    );
+  background-size: 100% 100%, 220% 220%;
+  background-position: center, var(--shine-x, 30%) var(--shine-y, 24%);
+}
+
+.game-card.rarity-6:not(.is-locked):hover::before,
+.game-card.rarity-7:not(.is-locked):hover::before {
+  opacity: 1;
+}
+
+@keyframes synergyPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(105, 126, 85, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(105, 126, 85, 0.34);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-card .card-synergy-badge.is-ready {
+    animation: none;
+  }
+  .game-card.rarity-4:not(.is-locked)::before,
+  .game-card.rarity-5:not(.is-locked)::before,
+  .game-card.rarity-6:not(.is-locked)::before,
+  .game-card.rarity-7:not(.is-locked)::before {
+    transition: none;
+  }
+}

@@ -18,34 +18,36 @@
 }
 @media (max-width: 1200px) {
   .app-header {
-    padding: 0 30px;
+    padding: 0 24px;
+    gap: 16px;
   }
-  .brand-sub {
-    display: none;
+  .app-header nav button {
+    padding: 7px 12px 6px;
+    gap: 5px;
+  }
+  .app-header nav button.nav-active {
+    padding: 8px 11px 6px;
   }
   .lobby {
-    padding: 35px 30px 0;
+    padding: 20px 30px 18px;
   }
   .ticket-content {
-    padding: 25px 20px;
+    padding: 20px 22px 18px;
   }
-  .ticket-illustration {
-    flex-basis: 100px;
+  .ticket-emblem {
+    flex-basis: 56px;
+    height: 56px;
   }
-  .ticket-illustration:before {
-    width: 100px;
-    height: 100px;
-  }
-  .ticket-illustration .pixel-art {
-    width: 75px;
+  .ticket-emblem .pixel-art {
+    width: 56px;
+    height: 56px;
   }
   .ticket-copy h2 {
     font-size: 29px;
   }
-  .lobby-grid,
-  .lobby-bottom {
+  .lobby-grid {
     gap: 20px;
-    grid-template-columns: 1.3fr 1fr;
+    grid-template-columns: 1.4fr 1fr;
   }
   .arena {
     grid-template-columns: 170px minmax(400px, 1fr) 250px;
@@ -54,14 +56,14 @@
   .match-page {
     padding: 0 14px 12px;
   }
-  .hand-cards .card-art {
-    padding: 4px 14px;
+  .hand-cards .game-card .card-art {
+    padding: 6px 12px;
   }
-  .hand-cards .card-name {
+  .hand-cards .game-card .card-name {
     font-size: 10px;
   }
-  .hand-cards .card-categories {
-    font-size: 7px;
+  .hand-cards .game-card .card-categories {
+    font-size: 9px;
   }
   .hand-panel {
     padding: 11px 12px 14px;
@@ -94,27 +96,78 @@
   }
 }
 @media (max-height: 820px) {
+  .match-page {
+    --hand-card-width: clamp(110px, 8.8vw, 132px);
+    --table-card-width: clamp(108px, 8.6vw, 128px);
+    padding-bottom: 6px;
+  }
   .reading-desk {
-    min-height: 160px;
+    min-height: 150px;
   }
   .solved-desk {
-    min-height: 180px;
+    min-height: 170px;
   }
   .in-match .app-header { height: 48px; }
-  .match-toolbar { height: 60px; }
+  .match-toolbar { min-height: 54px; padding: 4px 0; gap: 12px; }
+  .clock-block strong { font-size: 24px; }
   .arena {
-    height: calc(100vh - 198px - var(--hand-card-width) * 183 / 125);
-    min-height: calc(var(--table-card-width) * 183 / 125 + 140px);
+    height: calc(100vh - 208px - var(--hand-card-width) * 183 / 125);
+    min-height: calc(var(--table-card-width) * 183 / 125 + 124px);
   }
-  .hand-panel { margin-top: 8px; padding-top: 8px; padding-bottom: 8px; }
-  .hand-heading { margin-bottom: 6px; }
-  .hand-cards { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
-  .card-pile { top: 16px; }
-  .problem-heading { padding: 4px 16px; }
-  .score-strip { padding: 4px 16px 0; }
-  .score-strip strong { font-size: 24px; }
-  .score-target b { font-size: 17px; }
-  .table-bottom { padding: 4px 16px; }
-  .table-cards { --table-gap: 12px; padding: 12px 16px; }
-  .empty-table { min-height: 90px; }
+  .hand-panel { margin-top: 6px; padding: 6px 14px; }
+  .hand-heading { margin-bottom: 4px; gap: 16px; }
+  .hand-cards { min-height: 0; padding-top: 6px; padding-bottom: 10px; }
+  .hand-card-slot { top: calc(var(--fan-drop) * 0.55); }
+  .card-pile { top: 12px; width: calc(var(--hand-card-width) * 0.74); }
+  .problem-heading { padding: 5px 14px; }
+  .pause-banner { padding: 4px 12px; font-size: 10px; }
+  .score-strip { padding: 5px 14px 3px; gap: 10px; }
+  .score-strip strong { font-size: 22px; }
+  .score-target b { font-size: 14px; }
+  .coding-banner { margin: 2px 14px 0; padding: 3px 10px; font-size: 10px; }
+  .table-bottom { padding: 4px 14px; }
+  .table-cards { --table-gap: 11px; padding: 16px 14px 12px; scroll-padding-top: 16px; }
+  .hand-cards .game-card .card-art,
+  .table-cards .game-card .card-art {
+    margin: 4px 0 5px;
+    padding: 8px 12px;
+  }
+  .hand-cards .game-card .card-name,
+  .table-cards .game-card .card-name {
+    margin-bottom: 4px;
+  }
+  .hand-cards .game-card .card-stats,
+  .table-cards .game-card .card-stats {
+    padding-top: 4px;
+  }
+  .empty-table { min-height: 84px; }
+  .lobby { padding: 18px 4% 16px; }
+  .lobby-header { margin-bottom: 14px; }
+  .mini-deck { min-height: 168px; }
+  .ascension-bar { margin: 12px 0 16px; }
+}
+@media (max-width: 1024px) {
+  .lobby-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .season-route {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ascension-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .lobby-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .side-row {
+    grid-template-columns: 1fr;
+  }
 }
