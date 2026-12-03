@@ -35,6 +35,13 @@
   margin-left: 12px;
   font-weight: 400;
 }
+.ui-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  vertical-align: -1px;
+  display: inline-block;
+}
 .live-dot {
   display: inline-block;
   width: 5px;
@@ -88,7 +95,7 @@
 .clock-block .tiny-label {
   display: block;
   margin-bottom: 3px;
-  font-size: 8px;
+  font-size: 9px;
 }
 .clock-block strong {
   font: 28px var(--mono);
@@ -97,12 +104,12 @@
 .clock-block strong small {
   font: 13px var(--mono);
   letter-spacing: -0.7px;
-  color: #a59c87;
+  color: #78715f;
 }
 .clock-minutes {
   position: absolute;
-  font-size: 8px;
-  color: #9c9584;
+  font-size: 9px;
+  color: #78715f;
   left: 0;
   bottom: -10px;
 }
@@ -289,7 +296,7 @@
   gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 11px 8px;
+  padding: 9px 8px;
   border: 1px solid transparent;
   text-align: left;
   position: relative;
@@ -298,14 +305,14 @@
   font: 15px var(--mono);
   width: 17px;
   flex-shrink: 0;
-  color: #99917c;
+  color: #6c6656;
 }
 .problem-button > span {
   flex: 1;
   min-width: 0;
 }
 .problem-button strong {
-  font-size: 10px;
+  font-size: 11px;
   display: block;
   font-weight: 500;
   white-space: nowrap;
@@ -313,18 +320,18 @@
   text-overflow: ellipsis;
 }
 .problem-button small {
-  font-size: 8px;
-  color: #aaa18b;
+  font-size: 9.5px;
+  color: #6c6656;
   display: block;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 .prob-opp-stats {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 3px;
-  font: 8px var(--mono);
-  color: #8f8772;
+  margin-top: 2px;
+  font: 9.5px var(--mono);
+  color: #6c6656;
 }
 .fb-tag {
   font-style: normal;
@@ -333,8 +340,8 @@
   background: #4f703d;
   color: #faf8f2;
   border-radius: 2px;
-  font-size: 7px;
-  line-height: 1.4;
+  font-size: 9px;
+  line-height: 1.3;
 }
 .prob-right-icons {
   display: flex;
@@ -345,7 +352,8 @@
 }
 .prob-coding-icon {
   font-style: normal;
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
   line-height: 1;
 }
 .prob-coding-icon.active {
@@ -356,7 +364,7 @@
 }
 .problem-button i {
   font: 10px var(--mono);
-  color: #b5ab95;
+  color: #78715f;
 }
 .problem-button:hover {
   background: #eae8df;
@@ -440,26 +448,26 @@
   font-weight: 700;
 }
 .problem-heading p {
-  font-size: 9px;
-  color: #aaa18b;
+  font-size: 10px;
+  color: #6c6656;
   margin-top: 5px;
   display: flex;
   align-items: center;
   gap: 5px;
 }
 .category-tag {
-  font-size: 8px;
+  font-size: 9.5px;
   background: #e7e8dc;
-  color: #84916d;
-  padding: 2px 4px;
+  color: #5b6d41;
+  padding: 2px 5px;
 }
 .difficulty {
   margin-left: 6px;
-  font-size: 9px;
+  font-size: 10px;
 }
 .difficulty b {
   font: 10px var(--mono);
-  color: #756d5b;
+  color: #6c6656;
   margin-left: 4px;
 }
 .problem-heading-right {
@@ -480,9 +488,9 @@
   white-space: nowrap;
 }
 .table-caption {
-  font: 7px var(--mono);
-  letter-spacing: 1px;
-  color: #b5ac96;
+  font: 9px var(--mono);
+  letter-spacing: 0.8px;
+  color: #78715f;
 }
 .score-strip {
   display: flex;
@@ -722,12 +730,12 @@
   flex-shrink: 0;
 }
 .table-bottom > span {
-  font-size: 8px;
-  color: #99917a;
+  font-size: 10px;
+  color: #6c6656;
   max-width: 70%;
   max-height: 33px;
   overflow: auto;
-  line-height: 1.8;
+  line-height: 1.5;
 }
 .submit-button {
   min-width: 98px;
@@ -750,8 +758,8 @@
   margin-bottom: 19px;
 }
 .reading-desk .eyebrow {
-  font-size: 7px;
-  color: #aaa48b;
+  font-size: 9.5px;
+  color: #78715f;
 }
 .reading-desk h3 {
   font-size: 16px;
@@ -772,8 +780,8 @@
   transition: width 0.3s;
 }
 .reading-desk p {
-  font-size: 9px;
-  color: #aaa18b;
+  font-size: 10px;
+  color: #6c6656;
   margin-top: 10px;
 }
 .solved-desk {
@@ -847,11 +855,11 @@
   animation-delay: 0.4s;
 }
 .leaderboard-panel > .section-heading > span {
-  font: 7px var(--mono);
-  letter-spacing: 1px;
+  font: 9.5px var(--mono);
+  letter-spacing: 0.8px;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 .rank-scroll {
   overflow: auto;
@@ -863,10 +871,10 @@
   text-align: left;
 }
 .rank-table th {
-  font-size: 8px;
-  font-weight: 400;
-  color: #aaa18b;
-  padding: 8px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6c6656;
+  padding: 7px 10px;
   background: #f1eee3;
   position: sticky;
   top: 0;
@@ -874,8 +882,8 @@
 }
 .rank-table td {
   border-top: 1px solid #eae5d8;
-  padding: 10px 7px;
-  font: 9px var(--mono);
+  padding: 8px 7px;
+  font: 10px var(--mono);
   vertical-align: top;
 }
 .rank-table td:first-child {
@@ -883,9 +891,9 @@
   padding-left: 10px;
 }
 .rank-table td:last-child {
-  color: #9f947d;
-  font-size: 9px;
-  padding-top: 12px;
+  color: #6c6656;
+  font-size: 10px;
+  padding-top: 10px;
 }
 .rank-table td:nth-child(2) {
   font-size: 12px;
@@ -896,21 +904,21 @@
   gap: 7px;
 }
 .team-title > b {
-  font: 9px var(--mono);
-  color: #a69b84;
+  font: 10px var(--mono);
+  color: #78715f;
   flex-shrink: 0;
 }
 .team-title > span {
-  font: 9px var(--sans);
+  font: 10.5px var(--sans);
   white-space: nowrap;
 }
 .team-title i {
-  font: 6px var(--mono);
+  font: 9px var(--mono);
   font-style: normal;
-  color: #7c8c61;
-  border: 1px solid #b0bd99;
+  color: #5b6d41;
+  border: 1px solid #96ab79;
   margin-left: 4px;
-  padding: 1px 2px;
+  padding: 0 3px;
 }
 .rank-table .you {
   background: #e5e8d9;
@@ -918,15 +926,15 @@
 .team-problems {
   display: flex;
   gap: 2px;
-  margin-top: 7px;
+  margin-top: 5px;
   padding-left: 19px;
 }
 .team-problems button {
-  width: 12px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   padding: 0;
-  font: 6px var(--mono);
-  color: #b4ad98;
+  font: 9px var(--mono);
+  color: #6c6656;
   background: #eeeade;
 }
 .team-problems button.AC {
@@ -1069,19 +1077,19 @@
   font-size: 12px;
 }
 .hand-heading h3 > span {
-  font: 10px var(--mono);
-  color: #ada28a;
+  font: 10.5px var(--mono);
+  color: #6c6656;
   margin-left: 6px;
 }
 .hand-heading > div:nth-child(2) {
   display: flex;
   gap: 17px;
-  font-size: 9px;
-  color: #a59b83;
+  font-size: 10px;
+  color: #6c6656;
 }
 .hand-selection {
-  font-size: 9px;
-  color: #a39981;
+  font-size: 10px;
+  color: #6c6656;
   margin-left: auto;
 }
 .hand-actions {
@@ -1091,7 +1099,7 @@
 .hand-actions button {
   min-height: 29px;
   padding: 6px 18px;
-  font-size: 10px;
+  font-size: 11px;
   gap: 15px;
 }
 .hand-cards {
@@ -1246,13 +1254,14 @@
   color: #726e5c;
 }
 .pile-caption small {
-  font: 8px var(--sans);
+  font: 9.5px var(--sans);
+  color: #6c6656;
 }
 .pile-hint {
   display: block;
   margin-top: 5px;
-  font-size: 7px;
-  color: #aaa18b;
+  font-size: 9px;
+  color: #78715f;
 }
 .empty-hand {
   margin: auto;
