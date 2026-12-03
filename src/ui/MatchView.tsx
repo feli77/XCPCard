@@ -10,11 +10,13 @@ import { Card } from './Card';
 import { CardPile } from './CardPile';
 import { ContestCountdown } from './ContestCountdown';
 import { DeckDialog } from './DeckDialog';
+import { JudgingOverlay } from './JudgingOverlay';
 import { PixelArt } from './PixelArt';
 import { TableSynergyLinks } from './TableSynergyLinks';
 import { useCardDrag } from './useCardDrag';
 import { useCardLayout } from './useCardLayout';
 import { useCardTransfers } from './useCardTransfers';
+import { useMatchHotkeys } from './useMatchHotkeys';
 
 export type MatchSpeed = 0.5 | 1 | 2 | 4;
 
@@ -351,6 +353,21 @@ export function MatchView({
     read,
   );
 
+  useMatchHotkeys({
+    enabled: !deckOpen,
+    paused: match.paused,
+    status: match.status,
+    problemCount: match.problems.length,
+    viewProblem,
+    hasSelection: selected.length > 0,
+    canSubmit: !submitDisabled,
+    onTogglePause,
+    onChangeSpeed,
+    onSubmit: () => onCommand({ type: 'submit', problem: viewProblem }),
+    onChooseProblem,
+    onClearSelection: () => selected.forEach(uid => onToggleSelected(uid)),
+  });
+
   return (
     <main
       className="match-page"
@@ -442,32 +459,42 @@ export function MatchView({
             #{player.rank} / {leaderboard.length}
           </small>
         </div>
-        <div className="speed-control">
-          <span className="speed-thumb" style={{ transform: `translateX(${speeds.indexOf(speed) * 100}%)` }} />
-          {speeds.map(value => (
-            <span key={value} className={speed === value ? 'selected' : ''}>
-              {value}x
-            </span>
-          ))}
-          <input
-            type="range"
-            min={0}
-            max={3}
-            step={1}
-            value={speeds.indexOf(speed)}
-            aria-label="比赛速度"
-            aria-valuetext={`${speed}x`}
-            disabled={match.status === 'finished'}
-            onChange={event => onChangeSpeed(speeds[Number(event.currentTarget.value)])}
-          />
+        <div className="toolbar-key-group">
+          <div className="speed-control">
+            <span className="speed-thumb" style={{ transform: `translateX(${speeds.indexOf(speed) * 100}%)` }} />
+            {speeds.map(value => (
+              <span key={value} className={speed === value ? 'selected' : ''}>
+                {value}x
+              </span>
+            ))}
+            <input
+              type="range"
+              min={0}
+              max={3}
+              step={1}
+              value={speeds.indexOf(speed)}
+              aria-label="比赛速度"
+              aria-valuetext={`${speed}x`}
+              disabled={match.status === 'finished'}
+              onChange={event => onChangeSpeed(speeds[Number(event.currentTarget.value)])}
+            />
+          </div>
+          <kbd className="hotkey-cap" aria-hidden="true" title="快捷键 1–4 调速">
+            1-4
+          </kbd>
         </div>
-        <button
-          className={match.paused ? 'primary pause-button' : 'secondary pause-button'}
-          disabled={match.status === 'finished'}
-          onClick={onTogglePause}
-        >
-          {match.paused ? '▶ 继续比赛' : 'Ⅱ 暂停'}
-        </button>
+        <div className="toolbar-key-group">
+          <button
+            className={match.paused ? 'primary pause-button' : 'secondary pause-button'}
+            disabled={match.status === 'finished'}
+            onClick={onTogglePause}
+          >
+            {match.paused ? '▶ 继续比赛' : 'Ⅱ 暂停'}
+          </button>
+          <kbd className="hotkey-cap" aria-hidden="true" title="空格键暂停/继续">
+            Space
+          </kbd>
+        </div>
       </div>
 
       <div className="arena">
@@ -752,18 +779,7 @@ export function MatchView({
             </>
           )}
 
-          {judging && (
-            <div className="judge-toast judging-toast" role="status">
-              <b>JUDGING</b>
-              <span>{match.paused ? '判题已暂停' : '评测机正在运行……'}</span>
-            </div>
-          )}
-          {!judging && match.feedback?.problem === viewProblem && (
-            <div key={match.feedback.id} className={`judge-toast ${match.feedback.result}`}>
-              <b>{match.feedback.verdict ?? match.feedback.result}</b>
-              <span>{match.feedback.text}</span>
-            </div>
-          )}
+          <JudgingOverlay judging={judging} feedback={match.feedback} viewProblem={viewProblem} paused={match.paused} />
         </section>
         <LiveRanking match={match} rows={leaderboard} isFrozen={isFrozen} onChoose={onChooseProblem} />
       </div>
@@ -785,7 +801,14 @@ export function MatchView({
             {match.paused
               ? '比赛暂停中 · 不可出牌或弃牌'
               : selected.length
-                ? `已选 ${selected.length} 张`
+                ? (
+                  <>
+                    已选 {selected.length} 张{' '}
+                    <kbd className="hotkey-cap" aria-hidden="true" title="按 Esc 取消选择">
+                      Esc
+                    </kbd>
+                  </>
+                )
                 : remainingSlots
                   ? '点击多选 · 拖放出牌'
                   : `牌桌已满（最多 ${match.tableLimit} 张）`}
@@ -888,7 +911,12 @@ function ProblemMenu({
     <aside className="problems-panel">
       <div className="section-heading">
         <h3>题目</h3>
-        <span>{match.problems.length}</span>
+        <span className="section-heading-meta">
+          <kbd className="hotkey-cap" aria-hidden="true" title="W / S 或 ↑ / ↓ 切题">
+            W/S
+          </kbd>
+          <span>{match.problems.length}</span>
+        </span>
       </div>
       <div className="problem-list">
         {match.problems.map((problem, index) => {
