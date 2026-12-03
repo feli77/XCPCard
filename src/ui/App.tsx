@@ -259,11 +259,12 @@ export function App() {
               <strong>
                 XCP<span>Card</span>
               </strong>
-              <span className="brand-sub">ALGORITHM CARD CLUB</span>
             </button>
             <div className="header-season">
-              <span className="tiny-label">SEASON</span>
-              <b>{profile.season}</b>
+              <div className="season-stack">
+                <span className="tiny-label">SEASON</span>
+                <b>{profile.season}</b>
+              </div>
               {profile.ascension > 0 && (
                 <span className="ascension-badge" title={`进阶等级 Lv.${profile.ascension}`}>
                   Lv.{profile.ascension}

@@ -90,6 +90,8 @@
   .training-balance-pop, .training-change, .result-modal .reward-label .training-points { animation: none; }
 }
 
-.header-brand { display: flex; align-items: center; gap: 20px; }
-.header-season { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.header-season b { font: 20px var(--mono); }
+.header-brand { display: flex; align-items: center; gap: 14px; justify-self: start; }
+.header-season { display: flex; align-items: center; gap: 8px; white-space: nowrap; padding-left: 14px; border-left: 1px solid var(--line); }
+.season-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1; }
+.season-stack .tiny-label { font-size: 8.5px; letter-spacing: 1.2px; line-height: 1; }
+.header-season b { font: 700 18px/1 var(--mono); }

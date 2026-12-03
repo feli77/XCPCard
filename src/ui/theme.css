@@ -76,12 +76,12 @@ small {
 .app-header {
   height: 80px;
   padding: 0 4.5%;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   border-bottom: 2px solid var(--ink);
   background: #f8f6ef;
-  gap: 30px;
+  gap: 24px;
 }
 .brand {
   display: flex;
@@ -108,19 +108,12 @@ small {
 .brand strong span {
   font-weight: 400;
 }
-.brand-sub {
-  font: 9.5px var(--mono);
-  width: 88px;
-  line-height: 1.5;
-  text-align: left;
-  letter-spacing: 0.8px;
-  margin-left: 7px;
-  color: #6c6656;
-}
 .app-header nav {
   display: flex;
   height: 100%;
   gap: 40px;
+  justify-self: center;
+  align-self: stretch;
 }
 .app-header nav button {
   position: relative;
@@ -185,6 +178,7 @@ small {
   display: flex;
   align-items: center;
   gap: 10px;
+  justify-self: end;
 }
 .header-meta b {
   font: 24px var(--mono);

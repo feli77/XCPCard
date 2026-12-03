@@ -28,6 +28,7 @@
   gap: 10px;
   font-size: 13px;
   font-weight: 600;
+  justify-self: center;
 }
 .match-title > span:last-child {
   color: #a39b89;
@@ -52,9 +53,6 @@
 .in-match .app-header {
   height: 62px;
   padding: 0 28px;
-}
-.in-match .brand-sub {
-  display: none;
 }
 .in-match .brand-icon {
   width: 25px;
