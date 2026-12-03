@@ -40,7 +40,11 @@ async function seek(page: Page, progress: number) {
 async function finish(page: Page) {
   await page.locator('.card-flight, [data-card-slot]').evaluateAll(flights => {
     for (const flight of flights) {
-      for (const animation of flight.getAnimations({ subtree: true })) animation.finish();
+      for (const animation of flight.getAnimations({ subtree: true })) {
+        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
+          animation.finish();
+        }
+      }
     }
   });
   await expect(page.locator('.card-flight')).toHaveCount(0);

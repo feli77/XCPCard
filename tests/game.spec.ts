@@ -581,7 +581,8 @@ test('3-person-1-computer coding queue and focus-coding抢占机时上机', asyn
     { uid: 'q-b', cardId: 'bfs' },
   ];
   match.paused = true;
-  await page.clock.install();
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
   await page.evaluate(
     ([key, value]) => localStorage.setItem(key, value),
@@ -639,6 +640,7 @@ test('ordered table evaluation and synergy multiplier strip update on play and r
 
   await expect(page.locator('.score-formula')).toContainText('连击 1.32');
   await expect(page.locator('.synergy-chip')).toContainText(['双指针：增益(快速排序) +100 +10%', '双指针：前置协同 +120 +12%']);
+  expect(await page.locator('.table-cards .table-synergy-svg path.table-synergy-path').count()).toBeGreaterThanOrEqual(2);
   const scoreWithOrder = await page.locator('.score-value strong').textContent();
 
   // Drag two-pointers to the left of quick-sort -> breaks both boost-right and requires-left!
@@ -708,7 +710,8 @@ test('frozen leaderboard and post-match ScrollboardModal step/skip into result-m
   await page.reload();
 
   await expect(page.locator('.freeze-chip')).toContainText('已封榜');
-  await expect(page.locator('.frozen-badge')).toContainText('FROZEN ❄');
+  await expect(page.locator('.frozen-badge')).toContainText('FROZEN');
+  await expect(page.locator('.frozen-badge svg.pixel-art')).toBeVisible();
   await expect(page.locator('.team-problems button.frozen-pending').first()).toHaveText('?');
 
   await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
@@ -717,6 +720,11 @@ test('frozen leaderboard and post-match ScrollboardModal step/skip into result-m
   const scrollboard = page.locator('.scrollboard-modal');
   await expect(scrollboard).toBeVisible();
   await expect(scrollboard).toContainText('终榜揭晓');
+  await expect(scrollboard.locator('.scrollboard-table tbody tr[data-team-id]')).toHaveCount(match.opponents.length + 1);
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-gold .sb-medal-tag.zone-gold').first()).toHaveText('金');
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-silver .sb-medal-tag.zone-silver').first()).toHaveText('银');
+  await expect(scrollboard.locator('.scrollboard-table tr.sb-zone-bronze .sb-medal-tag.zone-bronze').first()).toHaveText('铜');
+  expect(await scrollboard.locator('.scrollboard-table tr.sb-zone-divider').count()).toBeGreaterThanOrEqual(3);
   await page.getByRole('button', { name: '揭晓下一题 →', exact: true }).click();
   await expect(scrollboard).toContainText('1 / 3 已揭晓');
   await page.getByRole('button', { name: '跳过直达终榜', exact: true }).click();
@@ -756,3 +764,162 @@ test('lobby displays contest modifiers, theme focus and ascension selector', asy
   await expect(page.locator('.modifier-badge', { hasText: '卡常专场' })).toBeVisible();
   await expect(page.locator('.side-ticket .modifier-pill', { hasText: '快节奏赛场' })).toBeVisible();
 });
+
+test('hand highlights match/synergy cards, selection shows score preview and table synergy renders SVG paths', async ({ page }) => {
+  const profile = createTestProfile();
+  const match = startMatch(profile, 'school', 101);
+  match.problems[0].readProgress = match.problems[0].readTime;
+  match.problems[0].categories = ['基础算法'];
+  match.problems[0].table = [
+    { uid: 't-sieve', cardId: 'sieve', progress: 5, duration: 5, active: true },
+  ];
+  match.hand = [
+    { uid: 'h-match', cardId: 'enumerate' },
+    { uid: 'h-syn', cardId: 'gcd' },
+    { uid: 'h-plain', cardId: 'bfs' },
+  ];
+  match.paused = true;
+
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+
+  const matchCard = page.locator('.hand-cards [data-card-uid="h-match"]');
+  const synCard = page.locator('.hand-cards [data-card-uid="h-syn"]');
+  const plainCard = page.locator('.hand-cards [data-card-uid="h-plain"]');
+
+  await expect(matchCard).toHaveClass(/is-match-highlight/);
+  await expect(matchCard).not.toHaveClass(/synergy-ready/);
+  await expect(synCard).toHaveClass(/synergy-ready/);
+  await expect(synCard.locator('.card-synergy-badge.is-ready')).toBeVisible();
+  await expect(plainCard).not.toHaveClass(/is-match-highlight/);
+  await expect(plainCard).not.toHaveClass(/synergy-ready/);
+
+  await expect(page.locator('.score-preview')).toHaveCount(0);
+  await synCard.click();
+  const preview = page.locator('.score-headline .score-preview');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('→');
+  await expect(preview).toHaveClass(/up/);
+
+  await page.getByRole('button', { name: '出牌 →', exact: true }).click();
+  await elapsed(page, 6);
+  await expect(page.locator('.table-cards .table-synergy-svg path.table-synergy-path')).toHaveCount(1);
+});
+
+test('match keyboard shortcuts control pause, speed, problem switch and clear selection without affecting inputs', async ({ page }) => {
+  await start(page, true);
+  await elapsed(page, 9);
+
+  // 1-4 speed shortcuts
+  const slider = page.getByRole('slider', { name: '比赛速度' });
+  await page.keyboard.press('1');
+  await expect(slider).toHaveAttribute('aria-valuetext', '0.5x');
+  await page.keyboard.press('3');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2x');
+  await page.keyboard.press('4');
+  await expect(slider).toHaveAttribute('aria-valuetext', '4x');
+  await page.keyboard.press('2');
+  await expect(slider).toHaveAttribute('aria-valuetext', '1x');
+
+  // w/s switch active problem
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  await page.keyboard.press('s');
+  await expect(page.locator('.problem-letter')).toHaveText('B');
+  await page.keyboard.press('w');
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+
+  // Escape clears hand selection
+  await page.locator('.hand-cards .game-card').first().click();
+  await expect(page.locator('.hand-selection')).toContainText('已选 1 张');
+  await expect(page.locator('.score-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hand-selection')).toContainText('点击多选');
+  await expect(page.locator('.score-preview')).toHaveCount(0);
+
+  // Space toggles pause/resume when focus is outside interactive buttons
+  await page.locator('.problem-heading').click();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toBeVisible();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toHaveCount(0);
+
+  // Shortcuts do not hijack when an <input> is focused
+  await slider.focus();
+  await page.keyboard.press('s');
+  await expect(page.locator('.problem-letter')).toHaveText('A');
+  await page.keyboard.press(' ');
+  await expect(page.locator('.pause-banner')).toHaveCount(0);
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }]) {
+  test(`viewport ${viewport.width}x${viewport.height} keeps card-stats inside viewport and all 5 table cards unclipped`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const profile = createTestProfile();
+    const match = startMatch(profile, 'school', 303);
+    match.problems[0].readProgress = match.problems[0].readTime;
+    match.problems[0].table = [
+      { uid: 'v-1', cardId: 'quick-sort', progress: 4, duration: 4, active: true },
+      { uid: 'v-2', cardId: 'two-pointers', progress: 4, duration: 4, active: true },
+      { uid: 'v-3', cardId: 'prefix-sum', progress: 5, duration: 5, active: true },
+      { uid: 'v-4', cardId: 'enumerate', progress: 4, duration: 4, active: true },
+      { uid: 'v-5', cardId: 'template', progress: 2, duration: 2, active: true },
+    ];
+    match.paused = true;
+
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    await page.goto('/');
+    await page.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [storageKey, JSON.stringify({ profile, match, result: null, openedPack: null })],
+    );
+    await page.reload();
+
+    const handStats = await page.locator('.hand-cards .game-card .card-stats').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(handStats).toHaveLength(8);
+    for (const box of handStats) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    const deskBox = (await page.locator('.table-cards').boundingBox())!;
+    const tableCards = await page.locator('.table-cards .game-card').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(tableCards).toHaveLength(5);
+    for (const box of tableCards) {
+      expect(box.x).toBeGreaterThanOrEqual(deskBox.x - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(deskBox.x + deskBox.width + 1);
+      expect(box.y).toBeGreaterThanOrEqual(deskBox.y - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(deskBox.y + deskBox.height + 1);
+    }
+
+    const tableStats = await page.locator('.table-cards .game-card .card-stats').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(tableStats).toHaveLength(5);
+    for (const box of tableStats) {
+      expect(box.y + box.height).toBeLessThanOrEqual(deskBox.y + deskBox.height + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    const pileHints = await page.locator('.card-pile .pile-hint').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()),
+    );
+    expect(pileHints).toHaveLength(2);
+    for (const box of pileHints) {
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+  });
+}

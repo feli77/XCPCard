@@ -147,3 +147,46 @@ test('contest settlement waits for the final in-flight judgement', async ({ page
   expect((await state(page)).problems[0].acTime).toBe(299);
   await expect(page.locator('.result-values > div').first()).toContainText('1');
 });
+
+test('judging toast renders 8 testcase squares that progressively light up and pause cleanly', async ({ page }) => {
+  const match = startMatch(createTestProfile(), 'school', 222);
+  const problem = match.problems[0];
+  problem.readProgress = problem.readTime;
+  problem.categories = ['基础算法'];
+  problem.difficulty = 800;
+  problem.table = [
+    { uid: 'j-1', cardId: 'const-opt', progress: 2, duration: 2, active: true },
+    { uid: 'j-2', cardId: 'precise-debug', progress: 3, duration: 3, active: true },
+  ];
+  await load(page, match);
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+  await page.getByRole('button', { name: '提交 ↵', exact: true }).click();
+
+  const casesContainer = page.locator('.judging-toast .judging-cases');
+  const cases = casesContainer.locator('.judging-case');
+  await expect(casesContainer).toBeVisible();
+  await expect(cases).toHaveCount(8);
+  await expect(casesContainer).toHaveAttribute('aria-label', '测试点进度 0/8');
+  await expect(casesContainer.locator('.judging-case.is-passed')).toHaveCount(0);
+  await expect(casesContainer.locator('.judging-case.is-running')).toHaveCount(1);
+
+  const duration = (await state(page)).problems[0].judging!.duration;
+  await page.clock.runFor(Math.floor(duration * 0.45));
+  const midPassed = await casesContainer.locator('.judging-case.is-passed').count();
+  expect(midPassed).toBeGreaterThan(0);
+  expect(midPassed).toBeLessThan(8);
+
+  await page.clock.runFor(Math.floor(duration * 0.35));
+  const laterPassed = await casesContainer.locator('.judging-case.is-passed').count();
+  expect(laterPassed).toBeGreaterThan(midPassed);
+  expect(laterPassed).toBeLessThan(8);
+
+  await page.getByRole('button', { name: 'Ⅱ 暂停', exact: true }).click();
+  await expect(page.locator('.judging-toast')).toContainText('判题已暂停');
+  await expect(casesContainer.locator('.judging-case.is-running')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '▶ 继续比赛', exact: true }).click();
+  const remaining = (await state(page)).problems[0].judging!.remaining;
+  await page.clock.runFor(Math.ceil(remaining / 100) * 100 + 200);
+  await expect(page.locator('.judge-toast.verdict-badge-AC')).toBeVisible();
+});

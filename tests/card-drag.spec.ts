@@ -343,7 +343,7 @@ test('hand selection and dragging respect the remaining table slots', async ({ p
   const hand = page.locator('.hand-cards .game-card');
   await hand.nth(0).click();
   await hand.nth(1).click();
-  await expect(page.locator('.hand-selection')).toHaveText('已选 1 张');
+  await expect(page.locator('.hand-selection')).toContainText('已选 1 张');
   await expect(hand.nth(0)).toHaveClass(/selected/);
   await expect(hand.nth(1)).not.toHaveClass(/selected/);
   await hand.nth(0).click();
