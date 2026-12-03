@@ -24,28 +24,25 @@
     display: none;
   }
   .lobby {
-    padding: 35px 30px 0;
+    padding: 20px 30px 18px;
   }
   .ticket-content {
-    padding: 25px 20px;
+    padding: 20px 22px 18px;
   }
-  .ticket-illustration {
-    flex-basis: 100px;
+  .ticket-emblem {
+    flex-basis: 56px;
+    height: 56px;
   }
-  .ticket-illustration:before {
-    width: 100px;
-    height: 100px;
-  }
-  .ticket-illustration .pixel-art {
-    width: 75px;
+  .ticket-emblem .pixel-art {
+    width: 56px;
+    height: 56px;
   }
   .ticket-copy h2 {
     font-size: 29px;
   }
-  .lobby-grid,
-  .lobby-bottom {
+  .lobby-grid {
     gap: 20px;
-    grid-template-columns: 1.3fr 1fr;
+    grid-template-columns: 1.4fr 1fr;
   }
   .arena {
     grid-template-columns: 170px minmax(400px, 1fr) 250px;
@@ -139,4 +136,33 @@
     padding-top: 4px;
   }
   .empty-table { min-height: 84px; }
+  .lobby { padding: 18px 4% 16px; }
+  .lobby-header { margin-bottom: 14px; }
+  .mini-deck { min-height: 168px; }
+  .ascension-bar { margin: 12px 0 16px; }
+}
+@media (max-width: 1024px) {
+  .lobby-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .season-route {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ascension-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .lobby-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .side-row {
+    grid-template-columns: 1fr;
+  }
 }
