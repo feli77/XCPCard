@@ -4,13 +4,14 @@ import { uiText } from '../content/text';
 import type { CardDefinition, CardTag, Category } from '../content/types';
 import { canQueueSubmit, cardById, fatigueLevel, standings } from '../game/engine';
 import { evaluateTable } from '../game/scoring';
-import type { Action, Match, Problem, Standing } from '../game/types';
+import type { Action, Match, Problem, Standing, TableCard } from '../game/types';
 import { sound } from './audio';
 import { Card } from './Card';
 import { CardPile } from './CardPile';
 import { ContestCountdown } from './ContestCountdown';
 import { DeckDialog } from './DeckDialog';
 import { PixelArt } from './PixelArt';
+import { TableSynergyLinks } from './TableSynergyLinks';
 import { useCardDrag } from './useCardDrag';
 import { useCardLayout } from './useCardLayout';
 import { useCardTransfers } from './useCardTransfers';
@@ -114,6 +115,75 @@ function hasHandSynergy(card: CardDefinition, problem: Problem): boolean {
   return false;
 }
 
+interface ScorePreview {
+  totalScore: number;
+  delta: number;
+  riskHints: { label: string; delta: number }[];
+}
+
+/** Projects score and risk deltas for pending hand selection or table card reorder. */
+function computeScorePreview(
+  match: Match,
+  problem: Problem,
+  viewProblem: number,
+  evalResult: ReturnType<typeof evaluateTable>,
+  selected: string[],
+  remainingSlots: number,
+  dragged: { from: 'hand' | 'table'; uid: string; uids: string[] } | null,
+  hoverReorderIndex: number | null,
+  read: boolean,
+): ScorePreview | null {
+  if (!read || problem.acTime !== null || viewProblem !== match.currentProblem) return null;
+
+  let previewTable: TableCard[] | null = null;
+  if (dragged?.from === 'table' && hoverReorderIndex !== null) {
+    const fromIndex = problem.table.findIndex(card => card.uid === dragged.uid);
+    if (fromIndex === -1) return null;
+    const nextTable = problem.table.slice();
+    const [moved] = nextTable.splice(fromIndex, 1);
+    const toIndex = Math.max(0, Math.min(nextTable.length, hoverReorderIndex));
+    if (toIndex === fromIndex) return null;
+    nextTable.splice(toIndex, 0, moved);
+    previewTable = nextTable;
+  } else if (selected.length > 0 && selected.length <= remainingSlots) {
+    const added: TableCard[] = [...new Set(selected)]
+      .map(uid => match.hand.find(card => card.uid === uid))
+      .filter((card): card is NonNullable<typeof card> => Boolean(card))
+      .map(card => {
+        const def = cardById[card.cardId];
+        return {
+          uid: card.uid,
+          cardId: card.cardId,
+          progress: def?.time ?? 1,
+          duration: def?.time ?? 1,
+          active: true,
+        };
+      });
+    if (added.length) previewTable = [...problem.table, ...added];
+  }
+
+  if (!previewTable) return null;
+
+  const previewProblem: Problem = { ...problem, table: previewTable };
+  const previewMatch: Match = {
+    ...match,
+    problems: match.problems.map((p, idx) => (idx === viewProblem ? previewProblem : p)),
+  };
+  const previewEval = evaluateTable(previewMatch, viewProblem);
+  const delta = previewEval.totalScore - evalResult.totalScore;
+  const riskHints = (
+    [
+      ['TLE', Math.round((previewEval.risks.tle - evalResult.risks.tle) * 100)],
+      ['MLE', Math.round((previewEval.risks.mle - evalResult.risks.mle) * 100)],
+      ['RE', Math.round((previewEval.risks.re - evalResult.risks.re) * 100)],
+    ] as const
+  )
+    .filter(([, change]) => Math.abs(change) >= 3)
+    .map(([label, change]) => ({ label, delta: change }));
+
+  return { totalScore: previewEval.totalScore, delta, riskHints };
+}
+
 export function MatchView({
   match,
   speed,
@@ -127,7 +197,10 @@ export function MatchView({
   onChangeSpeed,
 }: MatchViewProps) {
   const root = useRef<HTMLElement>(null);
+  const tableDeskRef = useRef<HTMLDivElement>(null);
   const [deckOpen, setDeckOpen] = useState(false);
+  const [comboPopTick, setComboPopTick] = useState(0);
+  const [hoverReorderIndex, setHoverReorderIndex] = useState<number | null>(null);
   useEffect(() => {
     onDialogChange(deckOpen);
     return () => onDialogChange(false);
@@ -171,6 +244,21 @@ export function MatchView({
     }
     prevSynergy.current = { matchId: match.id, viewProblem, count };
   }, [match.id, match.paused, viewProblem, evalResult.synergyNotes.length]);
+
+  const prevCombo = useRef({ matchId: match.id, viewProblem, comboMult: evalResult.comboMult });
+  useEffect(() => {
+    const prev = prevCombo.current;
+    if (
+      prev.matchId === match.id &&
+      prev.viewProblem === viewProblem &&
+      !match.paused &&
+      evalResult.comboMult > prev.comboMult + 1e-6
+    ) {
+      sound('combo-up');
+      setComboPopTick(tick => tick + 1);
+    }
+    prevCombo.current = { matchId: match.id, viewProblem, comboMult: evalResult.comboMult };
+  }, [match.id, match.paused, viewProblem, evalResult.comboMult]);
 
   const { dragged, startDrag, onClickCapture, onPointerDownCapture } = useCardDrag<{
     from: 'hand' | 'table';
@@ -216,6 +304,52 @@ export function MatchView({
   const tlePercent = Math.round(evalResult.risks.tle * 100);
   const mlePercent = Math.round(evalResult.risks.mle * 100);
   const rePercent = Math.round(evalResult.risks.re * 100);
+
+  useEffect(() => {
+    if (dragged?.from !== 'table') {
+      setHoverReorderIndex(null);
+      return;
+    }
+    const onMove = (event: globalThis.PointerEvent) => {
+      const desk = tableDeskRef.current;
+      if (!desk) {
+        setHoverReorderIndex(null);
+        return;
+      }
+      const rect = desk.getBoundingClientRect();
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      if (!inside) {
+        setHoverReorderIndex(null);
+        return;
+      }
+      const slots = Array.from(desk.querySelectorAll<HTMLElement>('.table-card-slot')).filter(
+        slot => slot.dataset.cardSlot !== dragged.uid,
+      );
+      const toIndex = slots.filter(slot => {
+        const bounds = slot.getBoundingClientRect();
+        return event.clientX > bounds.left + bounds.width / 2;
+      }).length;
+      setHoverReorderIndex(toIndex);
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [dragged]);
+
+  const scorePreview = computeScorePreview(
+    match,
+    problem,
+    viewProblem,
+    evalResult,
+    selected,
+    remainingSlots,
+    dragged,
+    hoverReorderIndex,
+    read,
+  );
 
   return (
     <main
@@ -424,14 +558,39 @@ export function MatchView({
                         {evalResult.totalScore.toLocaleString()}
                       </strong>
                     </div>
+                    {scorePreview && (
+                      <div className={`score-preview ${scorePreview.delta >= 0 ? 'up' : 'down'}`} aria-live="polite">
+                        <span>
+                          → {scorePreview.totalScore.toLocaleString()} (
+                          {scorePreview.delta >= 0
+                            ? `+${scorePreview.delta.toLocaleString()}`
+                            : `−${Math.abs(scorePreview.delta).toLocaleString()}`}
+                          )
+                        </span>
+                        {scorePreview.riskHints.map(hint => (
+                          <small key={hint.label} className={hint.delta > 0 ? 'risk-up' : 'risk-down'}>
+                            {hint.label} {hint.delta > 0 ? `+${hint.delta}` : `−${Math.abs(hint.delta)}`}%
+                          </small>
+                        ))}
+                      </div>
+                    )}
                     <div className="score-target">
                       <span>难度</span>
                       <b>{problem.difficulty.toLocaleString()}</b>
                     </div>
                   </div>
                   <div className="score-formula">
-                    基础分 {evalResult.baseScore} × 连击 {evalResult.comboMult.toFixed(2)} × 技巧{' '}
-                    {evalResult.techMult.toFixed(2)} = {evalResult.totalScore}
+                    <span className="formula-pill pill-base">基础分 {evalResult.baseScore}</span>
+                    <span className="formula-op">×</span>
+                    <span
+                      key={comboPopTick}
+                      className={`formula-pill pill-combo ${comboPopTick > 0 ? 'is-pop' : ''}`}
+                    >
+                      连击 {evalResult.comboMult.toFixed(2)}
+                    </span>
+                    <span className="formula-op">×</span>
+                    <span className="formula-pill pill-tech">技巧 {evalResult.techMult.toFixed(2)}</span>
+                    <span className="formula-eq">= {evalResult.totalScore}</span>
                   </div>
                 </div>
 
@@ -518,12 +677,18 @@ export function MatchView({
                 </div>
               )}
 
-              <div className={`table-cards ${!problem.table.length ? 'empty' : ''}`}>
+              <div ref={tableDeskRef} className={`table-cards ${!problem.table.length ? 'empty' : ''}`}>
                 {problem.table.length ? (
-                  <div
-                    className="table-card-row"
-                    style={{ '--table-count': problem.table.length } as CSSProperties}
-                  >
+                  <>
+                    <TableSynergyLinks
+                      links={evalResult.synergyLinks}
+                      containerRef={tableDeskRef}
+                      layoutKey={`${viewProblem}:${evalResult.signature}:${problem.table.map(c => c.uid).join(',')}`}
+                    />
+                    <div
+                      className="table-card-row"
+                      style={{ '--table-count': problem.table.length } as CSSProperties}
+                    >
                     {problem.table.map(instance => {
                       const card = cardById[instance.cardId];
                       const cardEval = evalResult.cardOutputs[instance.uid];
@@ -553,7 +718,8 @@ export function MatchView({
                         </div>
                       );
                     })}
-                  </div>
+                    </div>
+                  </>
                 ) : (
                   <div className="empty-table">
                     <span>＋</span>
