@@ -18,7 +18,12 @@
 }
 @media (max-width: 1200px) {
   .app-header {
-    padding: 0 30px;
+    padding: 0 24px;
+    gap: 16px;
+  }
+  .app-header nav button {
+    padding: 6px 11px;
+    gap: 5px;
   }
   .lobby {
     padding: 20px 30px 18px;

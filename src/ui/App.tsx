@@ -273,17 +273,23 @@ export function App() {
             </div>
           </div>
           {screen !== 'match' ? (
-            <nav>
+            <nav aria-label="主导航">
               {(
                 [
-                  ['lobby', '大厅'],
-                  ['deck', '收藏'],
-                  ['packs', '卡包'],
-                  ['training', '加训'],
-                  ['honors', '成就'],
+                  ['lobby', '大厅', 'nav-lobby'],
+                  ['deck', '收藏', 'nav-deck'],
+                  ['packs', '卡包', 'nav-pack'],
+                  ['training', '加训', 'bolt'],
+                  ['honors', '成就', 'nav-trophy'],
                 ] as const
-              ).map(([key, label]) => (
-                <button key={key} className={screen === key ? 'nav-active' : ''} onClick={() => navigate(key)}>
+              ).map(([key, label, icon]) => (
+                <button
+                  key={key}
+                  className={screen === key ? 'nav-active' : ''}
+                  aria-current={screen === key ? 'page' : undefined}
+                  onClick={() => navigate(key)}
+                >
+                  <PixelArt kind={icon} className="nav-icon" />
                   {label}
                   {key === 'packs' && profile.packs.length > 0 && <i>{profile.packs.length}</i>}
                 </button>
