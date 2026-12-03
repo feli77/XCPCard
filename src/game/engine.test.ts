@@ -605,7 +605,7 @@ describe('15 张技巧卡全部效果验证', () => {
     expect(evaluateTable(fast, 0).cardOutputs['test-0'].score).toBe(350);
   });
 
-  it('precise-debug（精准 Debug）：清除 WA 与 RE 风险，有失败记录时额外 +300 分', () => {
+  it('precise-debug（精准 Debug）：清除 WA 与 RE 风险，有失败记录时额外 +400 分', () => {
     const game = match();
     game.problems[0].categories = ['基础算法'];
     game.problems[0].difficulty = 2000;
@@ -617,7 +617,7 @@ describe('15 张技巧卡全部效果验证', () => {
 
     game.problems[0].attempts.push({ time: 30, result: 'WA', verdict: 'WA', score: 200 });
     const retryEval = evaluateTable(game, 0);
-    expect(retryEval.cardOutputs['precise-debug'].score).toBe(300);
+    expect(retryEval.cardOutputs['precise-debug'].score).toBe(400);
   });
 
   it('blueprint（临场灵感）：复制左侧紧邻已激活算法卡的基础分与能力', () => {
@@ -633,11 +633,11 @@ describe('15 张技巧卡全部效果验证', () => {
     expect(ev.baseScore).toBe(1390);
   });
 
-  it('tutor-search（赛场通宵复习）：检索至多 2 张匹配高稀有度算法卡入手，并减少 1 层洗牌疲劳', () => {
+  it('tutor-search（赛场通宵复习）：检索至多 2 张匹配高稀有度算法卡入手，并减少 2 层洗牌疲劳', () => {
     let game = withHand(match('regional'), ['tutor-search']);
     ready(game);
     game.problems[0].categories = ['图论'];
-    game.reshuffleCount = 3; // regional free = 1 -> fatigue = 2 -> tutor-search 耗时 3 * 1.24 = 3.72
+    game.reshuffleCount = 3; // regional free = 1 -> fatigue = 2 -> tutor-search 耗时 2 * 1.24 = 2.48
     game.deck = [
       { uid: 'd1', cardId: 'enumerate' },
       { uid: 'd2', cardId: 'dijkstra' }, // 图论 rarity 2
@@ -646,10 +646,10 @@ describe('15 张技巧卡全部效果验证', () => {
     ];
 
     game = act(game, { type: 'play', uids: ['test-0'] });
-    game = advanceMatch(game, 3.8);
+    game = advanceMatch(game, 2.6);
     expect(game.hand.map(c => c.cardId)).toEqual(['link-cut-tree', 'dijkstra']);
-    expect(game.reshuffleCount).toBe(2);
-    expect(fatigueLevel(game)).toBe(1);
+    expect(game.reshuffleCount).toBe(1);
+    expect(fatigueLevel(game)).toBe(0);
   });
 });
 

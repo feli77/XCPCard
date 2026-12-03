@@ -242,4 +242,23 @@ describe('卡牌池与数值平衡不变量', () => {
     expect(fatigueLevel(standardResult)).toBeLessThan(fatigueLevel(minimalResult));
     expect(standardResult.reshuffleCount).toBeLessThan(minimalResult.reshuffleCount);
   });
+
+  it('稀有度曲线不变量：算法卡 0..7 档平均分、效率(分/分钟)严格递增', () => {
+    const avgScoreByRarity: number[] = [];
+    const avgEfficiencyByRarity: number[] = [];
+    for (let rarity = 0; rarity <= 7; rarity++) {
+      const group = cards.filter(c => c.type === 'algorithm' && c.rarity === rarity);
+      expect(group.length).toBeGreaterThan(0);
+      avgScoreByRarity.push(group.reduce((sum, c) => sum + c.score, 0) / group.length);
+      avgEfficiencyByRarity.push(group.reduce((sum, c) => sum + c.score / c.time, 0) / group.length);
+    }
+    for (let rarity = 1; rarity <= 7; rarity++) {
+      expect(avgScoreByRarity[rarity], `稀有度 ${rarity} 平均分应高于 ${rarity - 1}`).toBeGreaterThan(
+        avgScoreByRarity[rarity - 1],
+      );
+      expect(avgEfficiencyByRarity[rarity], `稀有度 ${rarity} 平均分/分钟效率应高于 ${rarity - 1}`).toBeGreaterThan(
+        avgEfficiencyByRarity[rarity - 1],
+      );
+    }
+  });
 });
