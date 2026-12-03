@@ -122,7 +122,7 @@ small {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 14px 7px;
+  padding: 8px 15px 7px;
   background: #ede9de;
   border: 1px solid #d4cfc1;
   border-bottom: 0;
@@ -131,7 +131,7 @@ small {
   font-weight: 500;
   color: #676152;
   white-space: nowrap;
-  transition: color 150ms ease, background 150ms ease, border-color 150ms ease, padding 150ms ease;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 .app-header nav button .nav-icon {
   width: 12px;
@@ -151,11 +151,10 @@ small {
 .app-header nav button.nav-active {
   background: #f3f0e9;
   color: var(--ink);
-  font-weight: 700;
-  padding: 9px 15px 9px;
+  text-shadow: 0.35px 0 0 currentColor;
+  padding: 9px 14px 7px;
   border: 2px solid var(--ink);
   border-bottom: 0;
-  margin-bottom: -2px;
   z-index: 1;
 }
 .app-header nav button.nav-active::after {
@@ -163,8 +162,8 @@ small {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
-  height: 3px;
+  top: calc(100% - 1px);
+  height: 4px;
   background: #f3f0e9;
   pointer-events: none;
 }
