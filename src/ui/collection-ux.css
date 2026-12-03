@@ -1,0 +1,161 @@
+.collection-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.collection-toolbar-actions .collection-search {
+  width: min(240px, 100%);
+}
+
+.unowned-toggle {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #c5c0b1;
+  background: var(--paper);
+  color: #5f5c50;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.unowned-toggle:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.unowned-toggle.active,
+.unowned-toggle[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.collection-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.sort-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: #ede9dd;
+  border: 1px solid #d5d0c2;
+}
+
+.sort-filters .filter-label {
+  margin: 0 6px;
+  font-size: 10px;
+  color: #6c6656;
+  white-space: nowrap;
+}
+
+.sort-filters > button {
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #6c6656;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.sort-filters > button:hover {
+  color: var(--ink);
+}
+
+.sort-filters > button.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.deck-editor .section-heading {
+  gap: 8px;
+}
+
+.deck-editor .section-heading h3 {
+  white-space: nowrap;
+}
+
+.deck-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.clear-deck-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #c5c0b1;
+  background: #f3efe4;
+  color: #6c6656;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.clear-deck-btn:hover:not(:disabled) {
+  background: #b0675d;
+  border-color: #965249;
+  color: #fff;
+}
+
+.recommend-deck-btn {
+  white-space: nowrap;
+}
+
+.collection-item {
+  position: relative;
+}
+
+.collection-item.is-unowned .game-card {
+  cursor: default;
+}
+
+.collection-item.is-unowned > span.unowned-label {
+  color: #78715f;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
+
+.collection-item.is-synergy-match .game-card {
+  box-shadow: 0 0 0 2px #697e55, 0 4px 12px #697e552e;
+}
+
+.synergy-match-pill {
+  position: absolute;
+  top: -8px;
+  right: 2px;
+  z-index: 4;
+  pointer-events: none;
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.2px;
+  color: #2f4524;
+  background: #e4ead9;
+  border: 1px solid #697e55;
+  box-shadow: 1px 1px 0 #302f2a22;
+  white-space: nowrap;
+}
+
+.deck-entry.is-deck-synergy {
+  background: #e9efe0;
+  border-color: #7d9664;
+  box-shadow: inset 0 0 0 1px #7d966455;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unowned-toggle,
+  .sort-filters > button,
+  .clear-deck-btn {
+    transition: none;
+  }
+}
