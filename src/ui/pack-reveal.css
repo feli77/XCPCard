@@ -1,0 +1,397 @@
+/* Pack opening ritual, tear entrance, high-rarity anticipation, reveal halo & NEW stamp */
+
+.pack-overlay {
+  overflow-x: hidden;
+}
+
+/* Non-blocking pack-tearing entrance banner at the top of .pack-overlay (<= 450ms) */
+.pack-tear-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pack-tear-half {
+  position: absolute;
+  top: 0;
+  bottom: 18px;
+  width: 52%;
+  border-bottom: 2px dashed #9389a6;
+  background:
+    repeating-linear-gradient(90deg, #ffffff99 0 1px, #76678133 1px 2px, transparent 2px 5px),
+    linear-gradient(100deg, #b7cbd5, #f7e5f5 28%, #d3e8dd 54%, #ded2ed 78%, #a3a9bc);
+  box-shadow: 0 2px 6px #3c344a26;
+  will-change: transform, opacity;
+}
+
+.pack-tear-left {
+  left: 0;
+  transform-origin: left top;
+  animation: packTearLeft 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pack-tear-right {
+  right: 0;
+  transform-origin: right top;
+  animation: packTearRight 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pack-tear-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  font: 700 10px var(--mono);
+  letter-spacing: 1.5px;
+  color: #5b5748;
+  background: #faf8f2ee;
+  border: 1px solid #cbc5b4;
+  box-shadow: 2px 2px 0 #d5cfbe;
+  animation: packTearTagIn 360ms cubic-bezier(0.2, 1.25, 0.3, 1) forwards;
+}
+
+.pack-tear-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: #788965;
+  transform: rotate(45deg);
+}
+
+.pack-overlay .pack-open-heading {
+  animation: packHeadingSnap 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes packTearLeft {
+  0% {
+    transform: translateX(0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-104%) rotate(-2deg);
+    opacity: 0;
+  }
+}
+
+@keyframes packTearRight {
+  0% {
+    transform: translateX(0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(104%) rotate(2deg);
+    opacity: 0;
+  }
+}
+
+@keyframes packTearTagIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes packHeadingSnap {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Sealed pack tear-strip & perforation notches */
+.pack-object .sealed-pack .pack-tear-strip {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  pointer-events: none;
+  z-index: 3;
+  border-top: 1px dashed color-mix(in srgb, var(--rarity) 48%, #594f68);
+}
+
+.pack-object .sealed-pack .pack-tear-strip::before,
+.pack-object .sealed-pack .pack-tear-strip::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 0;
+  height: 0;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+}
+
+.pack-object .sealed-pack .pack-tear-strip::before {
+  left: -1px;
+  border-left: 4px solid color-mix(in srgb, var(--rarity) 60%, #4d435c);
+}
+
+.pack-object .sealed-pack .pack-tear-strip::after {
+  right: -1px;
+  border-right: 4px solid color-mix(in srgb, var(--rarity) 60%, #4d435c);
+}
+
+/* High-rarity unrevealed .card-back anticipation glow & hover shiver/lift */
+.pack-overlay .card-back {
+  position: relative;
+}
+
+.pack-overlay .card-back.rarity-4,
+.pack-overlay .card-back.rarity-5,
+.pack-overlay .card-back.rarity-6,
+.pack-overlay .card-back.rarity-7 {
+  --back-glow: var(--rarity);
+  animation: rareBackPulse 2.1s ease-in-out infinite;
+}
+
+.pack-overlay .card-back.rarity-7 {
+  --back-glow: #c95867;
+}
+
+.pack-overlay .card-back.rarity-4::before,
+.pack-overlay .card-back.rarity-5::before,
+.pack-overlay .card-back.rarity-6::before,
+.pack-overlay .card-back.rarity-7::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 5px;
+  pointer-events: none;
+  background: linear-gradient(125deg, #fff5 0%, transparent 42%, #fff4 52%, transparent 65%);
+  opacity: 0.55;
+}
+
+.pack-overlay .card-back.rarity-4:where(:hover, :focus-visible),
+.pack-overlay .card-back.rarity-5:where(:hover, :focus-visible),
+.pack-overlay .card-back.rarity-6:where(:hover, :focus-visible),
+.pack-overlay .card-back.rarity-7:where(:hover, :focus-visible) {
+  transform: translateY(-10px);
+  box-shadow:
+    0 0 34px color-mix(in srgb, var(--back-glow) 52%, transparent),
+    6px 9px 0 #b8b29e;
+  animation:
+    rareBackPulse 1.4s ease-in-out infinite,
+    rareBackShiver 0.34s ease-in-out infinite alternate;
+}
+
+@keyframes rareBackPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 18px color-mix(in srgb, var(--back-glow) 26%, transparent),
+      5px 5px 0 #c1bca9;
+  }
+  50% {
+    box-shadow:
+      0 0 32px color-mix(in srgb, var(--back-glow) 48%, transparent),
+      5px 5px 0 #c1bca9;
+  }
+}
+
+@keyframes rareBackShiver {
+  0% {
+    transform: translateY(-10px) rotate(-1.3deg);
+  }
+  100% {
+    transform: translateY(-11px) rotate(1.3deg);
+  }
+}
+
+/* Revealed high-rarity sunburst / glow halo */
+.pack-overlay .reveal-slot .game-card {
+  position: relative;
+  z-index: 1;
+}
+
+.pack-overlay .reveal-slot .game-card:hover {
+  z-index: 10;
+}
+
+.pack-overlay .reveal-halo {
+  --halo-color: var(--rarity);
+  position: absolute;
+  inset: -26px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--halo-color) 42%, transparent) 0%, transparent 62%),
+    repeating-conic-gradient(
+      from 0deg,
+      color-mix(in srgb, var(--halo-color) 36%, transparent) 0deg 14deg,
+      transparent 14deg 36deg
+    );
+  -webkit-mask-image: radial-gradient(circle, #000 22%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 22%, transparent 72%);
+  animation: revealSunburst 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pack-overlay .reveal-halo.rarity-6,
+.pack-overlay .reveal-halo.rarity-7 {
+  inset: -40px;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--halo-color) 60%, #fff4) 0%, color-mix(in srgb, var(--halo-color) 25%, transparent) 44%, transparent 70%),
+    repeating-conic-gradient(
+      from 0deg,
+      color-mix(in srgb, var(--halo-color) 54%, transparent) 0deg 12deg,
+      transparent 12deg 30deg
+    );
+  animation:
+    revealEpicSunburst 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards,
+    revealHaloSpin 12s linear 720ms infinite;
+}
+
+.pack-overlay .reveal-halo.rarity-7 {
+  --halo-color: #d14f60;
+}
+
+.pack-overlay .reveal-halo.rarity-6::after,
+.pack-overlay .reveal-halo.rarity-7::after {
+  content: "";
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--halo-color) 75%, #fff);
+  animation: revealShockwave 520ms ease-out forwards;
+}
+
+@keyframes revealSunburst {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-18deg);
+  }
+  32% {
+    opacity: 0.95;
+    transform: scale(1.16) rotate(12deg);
+  }
+  100% {
+    opacity: 0.3;
+    transform: scale(1) rotate(24deg);
+  }
+}
+
+@keyframes revealEpicSunburst {
+  0% {
+    opacity: 0;
+    transform: scale(0.38) rotate(-25deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.26) rotate(16deg);
+  }
+  100% {
+    opacity: 0.44;
+    transform: scale(1.04) rotate(36deg);
+  }
+}
+
+@keyframes revealHaloSpin {
+  from {
+    transform: scale(1.04) rotate(36deg);
+  }
+  to {
+    transform: scale(1.04) rotate(396deg);
+  }
+}
+
+@keyframes revealShockwave {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.48);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+
+/* Retro angled NEW stamp badge for first-time collection unlocks */
+.pack-overlay .reveal-new-stamp {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  z-index: 12;
+  pointer-events: none;
+  padding: 2px 7px;
+  font: 800 10px var(--mono);
+  letter-spacing: 1.4px;
+  color: #b5453a;
+  background: #faf7ecee;
+  border: 2px solid #b5453a;
+  outline: 1px solid #b5453a;
+  outline-offset: 2px;
+  box-shadow: 2px 2px 0 #302f2a33;
+  transform: rotate(-10deg);
+  animation: revealNewStamp 320ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+@keyframes revealNewStamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-10deg) scale(1.65);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-10deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pack-tear-left,
+  .pack-tear-right {
+    display: none;
+  }
+
+  .pack-tear-tag,
+  .pack-overlay .pack-open-heading,
+  .pack-overlay .reveal-slot,
+  .pack-overlay .reveal-slot .game-card,
+  .pack-overlay .card-back.rarity-4,
+  .pack-overlay .card-back.rarity-5,
+  .pack-overlay .card-back.rarity-6,
+  .pack-overlay .card-back.rarity-7,
+  .pack-overlay .card-back.rarity-4:where(:hover, :focus-visible),
+  .pack-overlay .card-back.rarity-5:where(:hover, :focus-visible),
+  .pack-overlay .card-back.rarity-6:where(:hover, :focus-visible),
+  .pack-overlay .card-back.rarity-7:where(:hover, :focus-visible),
+  .pack-overlay .reveal-halo,
+  .pack-overlay .reveal-halo.rarity-6,
+  .pack-overlay .reveal-halo.rarity-7,
+  .pack-overlay .reveal-halo.rarity-6::after,
+  .pack-overlay .reveal-halo.rarity-7::after,
+  .pack-overlay .reveal-new-stamp {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .pack-overlay .reveal-halo {
+    opacity: 0.28;
+  }
+
+  .pack-overlay .reveal-halo.rarity-6,
+  .pack-overlay .reveal-halo.rarity-7 {
+    opacity: 0.4;
+  }
+
+  .pack-overlay .reveal-halo.rarity-6::after,
+  .pack-overlay .reveal-halo.rarity-7::after {
+    display: none;
+  }
+}
