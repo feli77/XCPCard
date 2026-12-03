@@ -91,12 +91,12 @@ function matchesRequiresLeft(requirer: CardDefinition, enabler: CardDefinition):
   const { tag, category } = requirer.ability;
   if (tag) return Boolean(enabler.tags?.includes(tag));
   if (category) return enabler.categories.includes(category);
-  return true;
+  return false;
 }
 
 function matchesBoostRight(booster: CardDefinition, target: CardDefinition): boolean {
   if (booster.ability?.kind !== "boost-right" || target.type !== "algorithm") return false;
-  return !booster.ability.category || target.categories.includes(booster.ability.category);
+  return Boolean(booster.ability.category && target.categories.includes(booster.ability.category));
 }
 
 function matchesSynergyAbility(synergyCard: CardDefinition, partner: CardDefinition): boolean {
