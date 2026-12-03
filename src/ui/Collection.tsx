@@ -218,6 +218,72 @@ export function Collection({
               <h3>
                 全部收藏 <small>{collectionCount} 张</small>
               </h3>
+            </div>
+            <div className="collection-filter-row">
+              <div className="filter-group category-filters" role="group" aria-label="类别筛选">
+                <span className="filter-label">类别</span>
+                {[
+                  "全部",
+                  "基础算法",
+                  "图论",
+                  "数学",
+                  "DP",
+                  "数据结构",
+                  "字符串",
+                  "计算几何",
+                  "技巧",
+                ].map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={category === name ? "active" : ""}
+                    aria-pressed={category === name}
+                    onClick={() => onCategory(name)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div className="filter-group sort-filters" role="group" aria-label="排序方式">
+                <span className="filter-label">排序</span>
+                {SORT_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={sortBy === option.value ? "active" : ""}
+                    aria-pressed={sortBy === option.value}
+                    onClick={() => setSortBy(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="collection-filter-row">
+              <div className="filter-group rarity-filters" role="group" aria-label="稀有度筛选">
+                <span className="filter-label">稀有度</span>
+                <button
+                  type="button"
+                  className={rarity === null ? "active" : ""}
+                  aria-pressed={rarity === null}
+                  onClick={() => onRarity(null)}
+                >
+                  全部
+                </button>
+                {rarities.map((definition, index) => (
+                  <button
+                    key={definition.name}
+                    type="button"
+                    className={rarity === index ? "active" : ""}
+                    style={{ "--rarity": definition.color } as CSSProperties}
+                    aria-pressed={rarity === index}
+                    onClick={() => onRarity(index)}
+                  >
+                    <span className="rarity-dot" aria-hidden="true" />
+                    {definition.name}
+                  </button>
+                ))}
+              </div>
               <div className="collection-toolbar-actions">
                 <button
                   type="button"
@@ -225,9 +291,21 @@ export function Collection({
                   aria-pressed={showUnowned}
                   onClick={() => setShowUnowned((prev) => !prev)}
                 >
+                  <span className="toggle-box" aria-hidden="true" />
                   显示未拥有
                 </button>
                 <div className="collection-search">
+                  <svg
+                    className="search-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    aria-hidden="true"
+                  >
+                    <circle cx="7" cy="7" r="4.5" />
+                    <path d="M10.5 10.5 14 14" strokeLinecap="round" />
+                  </svg>
                   <input
                     type="search"
                     value={query}
@@ -246,66 +324,6 @@ export function Collection({
                     </button>
                   )}
                 </div>
-              </div>
-            </div>
-            <div className="filters" role="group" aria-label="类别筛选">
-              {[
-                "全部",
-                "基础算法",
-                "图论",
-                "数学",
-                "DP",
-                "数据结构",
-                "字符串",
-                "计算几何",
-                "技巧",
-              ].map((name) => (
-                <button
-                  key={name}
-                  className={category === name ? "active" : ""}
-                  aria-pressed={category === name}
-                  onClick={() => onCategory(name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <div className="collection-filter-row">
-              <div className="filters rarity-filters" role="group" aria-label="稀有度筛选">
-                <span className="filter-label">稀有度</span>
-                <button
-                  className={rarity === null ? "active" : ""}
-                  aria-pressed={rarity === null}
-                  onClick={() => onRarity(null)}
-                >
-                  全部
-                </button>
-                {rarities.map((definition, index) => (
-                  <button
-                    key={definition.name}
-                    className={rarity === index ? "active" : ""}
-                    style={{ "--rarity": definition.color } as CSSProperties}
-                    aria-pressed={rarity === index}
-                    onClick={() => onRarity(index)}
-                  >
-                    <span className="rarity-dot" aria-hidden="true" />
-                    {definition.name}
-                  </button>
-                ))}
-              </div>
-              <div className="sort-filters" role="group" aria-label="排序方式">
-                <span className="filter-label">排序</span>
-                {SORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={sortBy === option.value ? "active" : ""}
-                    aria-pressed={sortBy === option.value}
-                    onClick={() => setSortBy(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
               </div>
             </div>
           </div>
