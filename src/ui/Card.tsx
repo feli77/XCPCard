@@ -1,10 +1,11 @@
+import './card-tactile.css';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { formatAbility, formatRiskBadges, tagLabels } from '../content/abilities';
 import type { CardDefinition } from '../content/types';
 import { rarities } from '../content/data';
-import { PixelArt } from './PixelArt';
+import { CardArt } from './CardArt';
 
 interface CardProps {
   uid?: string;
@@ -22,6 +23,9 @@ interface CardProps {
   triggered?: string[];
   onDiscard?: () => void;
   compact?: boolean;
+  matchHighlight?: boolean;
+  synergyReady?: boolean;
+  locked?: boolean;
 }
 
 export function Card({
@@ -40,6 +44,9 @@ export function Card({
   triggered,
   onDiscard,
   compact = false,
+  matchHighlight = false,
+  synergyReady = false,
+  locked = false,
 }: CardProps) {
   const rarity = rarities[card.rarity];
   const root = useRef<HTMLDivElement>(null);
@@ -50,6 +57,8 @@ export function Card({
   const abilityText = formatAbility(card);
   const riskBadges = formatRiskBadges(card.risk);
   const hasHazardRisk = riskBadges.some(badge => badge.startsWith('易'));
+  const interactive = Boolean(onClick) && !locked;
+  const canDrag = Boolean(draggable) && !locked;
 
   useEffect(() => () => clearTimeout(tooltipTimer.current), []);
   useEffect(() => {
@@ -57,18 +66,25 @@ export function Card({
   }, [dragging]);
 
   function tiltCard(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType !== 'mouse' || event.buttons || dragging || !tiltBounds.current) return;
+    if (locked || event.pointerType !== 'mouse' || event.buttons || dragging || !tiltBounds.current) return;
     const { left, top, width, height } = tiltBounds.current;
-    const x = Math.max(-1, Math.min(1, ((event.clientX - left) / width) * 2 - 1));
-    const y = Math.max(-1, Math.min(1, ((event.clientY - top) / height) * 2 - 1));
+    if (!width || !height) return;
+    const px = Math.max(0, Math.min(1, (event.clientX - left) / width));
+    const py = Math.max(0, Math.min(1, (event.clientY - top) / height));
+    const x = px * 2 - 1;
+    const y = py * 2 - 1;
     event.currentTarget.style.setProperty('--tilt-x', `${-y * 10}deg`);
     event.currentTarget.style.setProperty('--tilt-y', `${x * 10}deg`);
+    event.currentTarget.style.setProperty('--shine-x', `${(px * 100).toFixed(1)}%`);
+    event.currentTarget.style.setProperty('--shine-y', `${(py * 100).toFixed(1)}%`);
   }
 
   function resetTilt(element: HTMLDivElement) {
     tiltBounds.current = null;
     element.style.removeProperty('--tilt-x');
     element.style.removeProperty('--tilt-y');
+    element.style.removeProperty('--shine-x');
+    element.style.removeProperty('--shine-y');
   }
 
   function showDetails(element: HTMLDivElement) {
@@ -95,20 +111,33 @@ export function Card({
     <>
       <div
         ref={root}
-        className={`game-card rarity-${card.rarity} ${selected ? 'selected' : ''} ${active ? 'is-active' : ''} ${progress !== undefined && !active ? 'processing' : ''} ${compact ? 'compact' : ''} ${dragging ? 'is-dragging' : ''}`}
+        className={[
+          'game-card',
+          `rarity-${card.rarity}`,
+          selected && !locked ? 'selected' : '',
+          active ? 'is-active' : '',
+          progress !== undefined && !active ? 'processing' : '',
+          compact ? 'compact' : '',
+          dragging ? 'is-dragging' : '',
+          matchHighlight ? 'is-match-highlight' : '',
+          synergyReady ? 'synergy-ready' : '',
+          locked ? 'is-locked' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={{ '--rarity': rarity.color } as CSSProperties}
-        onClick={onClick}
+        onClick={interactive ? onClick : undefined}
         draggable={false}
         data-card-uid={uid}
-        data-draggable={draggable || undefined}
+        data-draggable={canDrag || undefined}
         onDragStart={event => event.preventDefault()}
         onPointerDown={event => {
           resetTilt(event.currentTarget);
           hideDetails();
-          onPointerDown?.(event);
+          if (!locked) onPointerDown?.(event);
         }}
         onPointerEnter={event => {
-          if (event.pointerType !== 'mouse') return;
+          if (locked || event.pointerType !== 'mouse') return;
           tiltBounds.current = event.currentTarget.getBoundingClientRect();
           tiltCard(event);
         }}
@@ -133,26 +162,38 @@ export function Card({
           resetTilt(event.currentTarget);
           hideDetails();
         }}
-        role={onClick ? 'button' : undefined}
-        tabIndex={0}
+        role={interactive ? 'button' : undefined}
+        tabIndex={locked ? undefined : 0}
+        aria-disabled={locked || undefined}
         onKeyDown={event => {
-          if (onClick && (event.key === 'Enter' || event.key === ' ')) {
+          if (interactive && onClick && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             onClick();
           }
         }}
         aria-label={`${card.name}，${card.score} 分，${card.time} 分钟${selected ? '，已选中' : ''}`}
-        aria-pressed={onClick ? !!selected : undefined}
+        aria-pressed={interactive ? !!selected : undefined}
       >
         <div className="card-top">
           <span className="card-categories">{card.categories.length ? card.categories.join(' / ') : '技巧卡'}</span>
-          <span>{rarity.name} ◆</span>
+          <span className="card-rarity-label">
+            {active && <span className="active-dot" aria-hidden="true" />}
+            {rarity.name} ◆
+          </span>
         </div>
         <div className="card-art">
-          <PixelArt kind={card.art} />
-          {triggered && triggered.length > 0 && (
-            <span className="card-synergy-badge" title={triggered.join(' · ')}>
-              ✦{triggered.length > 1 ? `×${triggered.length}` : ''}
+          <CardArt card={card} />
+          {((triggered && triggered.length > 0) || synergyReady) && (
+            <span
+              className={`card-synergy-badge ${synergyReady ? 'is-ready' : ''}`}
+              title={triggered && triggered.length > 0 ? triggered.join(' · ') : '与当前牌桌/卡组存在协同'}
+            >
+              ✦{triggered && triggered.length > 1 ? `×${triggered.length}` : ''}
+            </span>
+          )}
+          {active && dice !== undefined && (
+            <span className="dice-badge" aria-label={`骰子点数 +${dice}`}>
+              +{dice}
             </span>
           )}
           {(riskBadges.length > 0 || card.ability) && (
@@ -166,6 +207,7 @@ export function Card({
               {card.ability && !riskBadges.length && <span className="art-ability-dot" aria-hidden="true">◈</span>}
             </span>
           )}
+          {locked && <span className="card-locked-tag">未入藏</span>}
           <span className="art-corner">{String(card.rarity + 1).padStart(2, '0')}</span>
         </div>
         <div className="card-name">{card.name}</div>
@@ -177,14 +219,13 @@ export function Card({
           <span>◷ {card.time}′</span>
         </div>
         {count !== undefined && <span className="card-count">×{count}</span>}
-        {active && <span className="active-label">{dice ? `+${dice}` : 'READY'}</span>}
         {active && scoreGain !== undefined && scoreGain > 0 && <span className="score-pop">+{scoreGain}</span>}
         {progress !== undefined && !active && (
           <div className="card-progress">
             <span style={{ width: `${progress * 100}%` }} />
           </div>
         )}
-        {onDiscard && (
+        {!locked && onDiscard && (
           <button
             className="card-discard"
             onClick={event => {
