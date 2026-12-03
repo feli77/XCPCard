@@ -1,3 +1,4 @@
+import './pack-reveal.css';
 import { achievementDefinitions } from '../content/achievements';
 import { PackModel, packHoverProps } from './PackModel';
 import type { Category } from '../content/types';
@@ -12,6 +13,7 @@ import { PixelArt } from "./PixelArt";
 export interface OpenedPack {
   cards: string[];
   revealed: number[];
+  newIndices?: number[];
   eventId: string;
   category?: Category;
   achievementId?: string;
@@ -124,6 +126,11 @@ export function PackReveal({
 
   return (
     <div className="pack-overlay">
+      <div className="pack-tear-banner" aria-hidden="true">
+        <span className="pack-tear-half pack-tear-left" />
+        <span className="pack-tear-half pack-tear-right" />
+        <span className="pack-tear-tag">BOOSTER UNSEALED · {pack.cards.length} CARDS</span>
+      </div>
       <div className="pack-open-heading">
         <span className="eyebrow">
           {packSource(pack)}
@@ -148,41 +155,46 @@ export function PackReveal({
         </div>
       </div>
       <div className="pack-reveal-cards">
-        {pack.cards.map((id, i) => (
-          <div
-            className={`reveal-slot ${pack.revealed.includes(i) ? "revealed" : ""}`}
-            key={i}
-            style={{ "--delay": `${i * 70}ms` } as CSSProperties}
-          >
-            {pack.revealed.includes(i) ? (
-              <Card card={cardById[id]} />
-            ) : (
-              <button
-                className={`card-back rarity-${cardById[id].rarity}`}
-                style={
-                  {
-                    "--rarity": rarities[cardById[id].rarity].color,
-                  } as CSSProperties
-                }
-                onClick={() => onReveal([i])}
-                aria-label={`翻开第 ${i + 1} 张卡`}
-              >
-                <span>XCP</span>
-                <PixelArt kind="trophy" />
-                <b>?</b>
-                <small>CLICK TO REVEAL</small>
-              </button>
-            )}
-            {pack.revealed.includes(i) && (
-              <span
-                className="reveal-rarity"
-                style={{ color: rarities[cardById[id].rarity].color }}
-              >
-                {rarities[cardById[id].rarity].name} · 已加入收藏
-              </span>
-            )}
-          </div>
-        ))}
+        {pack.cards.map((id, i) => {
+          const card = cardById[id];
+          const rarityDef = rarities[card.rarity];
+          const isRevealed = pack.revealed.includes(i);
+          const isRare = card.rarity >= 4;
+          const isNew = isRevealed && !!pack.newIndices?.includes(i);
+
+          return (
+            <div
+              className={`reveal-slot ${isRevealed ? "revealed" : ""} ${isRare ? "is-rare" : ""}`}
+              key={i}
+              style={{ "--delay": `${i * 70}ms`, "--rarity": rarityDef.color } as CSSProperties}
+            >
+              {isRevealed ? (
+                <>
+                  {isRare && <span className={`reveal-halo rarity-${card.rarity}`} aria-hidden="true" />}
+                  <Card card={card} />
+                  {isNew && <span className="reveal-new-stamp">NEW</span>}
+                </>
+              ) : (
+                <button
+                  className={`card-back rarity-${card.rarity}`}
+                  style={{ "--rarity": rarityDef.color } as CSSProperties}
+                  onClick={() => onReveal([i])}
+                  aria-label={`翻开第 ${i + 1} 张卡`}
+                >
+                  <span>XCP</span>
+                  <PixelArt kind="trophy" />
+                  <b>?</b>
+                  <small>CLICK TO REVEAL</small>
+                </button>
+              )}
+              {isRevealed && (
+                <span className="reveal-rarity" style={{ color: rarityDef.color }}>
+                  {rarityDef.name} · 已加入收藏
+                </span>
+              )}
+            </div>
+          );
+        })}
       </div>
       <button
         className="primary"
