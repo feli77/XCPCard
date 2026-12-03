@@ -577,4 +577,134 @@ describe('评分与风险计算 (scoring)', () => {
     );
     expect(debugCap3.risks.wa).toBe(debugCap5.risks.wa);
   });
+
+  it('为 boost、requires、blueprint 与 synergy 生成对应的 synergyLinks，未激活时为空', () => {
+    const lookup: Record<string, CardDefinition> = {
+      sort1: makeCardDef({
+        id: 'sort1',
+        type: 'algorithm',
+        score: 300,
+        tags: ['sort'],
+        categories: ['基础算法'],
+        ability: { kind: 'boost-right', scope: 'next', scoreBonus: 100, mult: 0.1 },
+      }),
+      sort2: makeCardDef({
+        id: 'sort2',
+        type: 'algorithm',
+        score: 350,
+        tags: ['sort'],
+        categories: ['基础算法'],
+      }),
+      searcher: makeCardDef({
+        id: 'searcher',
+        type: 'algorithm',
+        score: 400,
+        tags: ['search'],
+        categories: ['基础算法'],
+        ability: { kind: 'requires-left', tag: 'sort', scoreBonus: 120, mult: 0.1 },
+      }),
+      synA: makeCardDef({
+        id: 'synA',
+        type: 'algorithm',
+        score: 350,
+        tags: ['poly'],
+        categories: ['数学'],
+        ability: { kind: 'synergy', by: 'tag', target: 'poly', perCardScore: 60 },
+      }),
+      synB: makeCardDef({
+        id: 'synB',
+        type: 'algorithm',
+        score: 350,
+        tags: ['poly'],
+        categories: ['数学'],
+      }),
+      bp: makeCardDef({
+        id: 'bp',
+        type: 'technique',
+        score: 0,
+        categories: [],
+        effect: { kind: 'blueprint' },
+      }),
+    };
+
+    // Unactivated cards produce no synergyLinks
+    const inactiveEval = evaluateTable(
+      makeMatch({
+        problems: [
+          makeProblem({
+            categories: ['基础算法'],
+            table: [
+              makeTableCard('u1', 'sort1', { active: false }),
+              makeTableCard('u2', 'searcher', { active: false }),
+              makeTableCard('u3', 'bp', { active: false }),
+            ],
+          }),
+        ],
+      }),
+      0,
+      lookup,
+    );
+    expect(inactiveEval.synergyLinks).toEqual([]);
+
+    // Active boost + requires-left (picks rightmost matching left card u2 over u1) + blueprint + synergy
+    const activeEval = evaluateTable(
+      makeMatch({
+        problems: [
+          makeProblem({
+            categories: ['基础算法', '数学'],
+            table: [
+              makeTableCard('u1', 'sort1'),
+              makeTableCard('u2', 'sort2'),
+              makeTableCard('u3', 'searcher'),
+              makeTableCard('u4', 'bp'),
+              makeTableCard('u5', 'synB'),
+              makeTableCard('u6', 'synA'),
+            ],
+          }),
+        ],
+      }),
+      0,
+      lookup,
+    );
+
+    expect(activeEval.synergyLinks).toContainEqual({
+      fromUid: 'u1',
+      toUid: 'u2',
+      label: '赋能',
+      kind: 'boost',
+    });
+    expect(activeEval.synergyLinks).toContainEqual({
+      fromUid: 'u2',
+      toUid: 'u3',
+      label: '前置',
+      kind: 'requires',
+    });
+    expect(activeEval.synergyLinks).toContainEqual({
+      fromUid: 'u3',
+      toUid: 'u4',
+      label: '灵感复制',
+      kind: 'blueprint',
+    });
+    expect(activeEval.synergyLinks).toContainEqual({
+      fromUid: 'u5',
+      toUid: 'u6',
+      label: '共鸣',
+      kind: 'synergy',
+    });
+
+    // Single synergy card alone on table has no partner -> no self-link
+    const soloSynEval = evaluateTable(
+      makeMatch({
+        problems: [
+          makeProblem({
+            categories: ['数学'],
+            table: [makeTableCard('u1', 'synA')],
+          }),
+        ],
+      }),
+      0,
+      lookup,
+    );
+    expect(soloSynEval.synergyLinks).toEqual([]);
+  });
 });
