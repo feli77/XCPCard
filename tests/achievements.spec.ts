@@ -51,7 +51,7 @@ test('翻牌后入藏，重复点击只收一次；卡牌奖励与通知刷新�
   await expect(unlocks).toContainText('二叉堆 ×1');
   await page.reload();
   await expect(unlocks).toBeVisible();
-  await unlocks.getByRole('button', { name: '收下这份荣誉 →' }).click();
+  await unlocks.getByRole('button', { name: '关闭成就提示' }).click();
   updated = (await state(page)).profile;
   expect(updated.achievements.notifications).toEqual([]);
   await page.reload();
@@ -81,7 +81,7 @@ test('兑换触发几何成就，奖励卡包显示成就来源并可正常翻�
   expect(updated.packs).toHaveLength(1);
   expect(updated.packs[0]).toMatchObject({ eventId: 'achievement', achievementId: 'geometry', levelId: '1' });
   await expect(page.locator('.training-cards .training-item button')).toBeDisabled();
-  await page.getByRole('region', { name: '成就解锁' }).getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
+  await page.getByRole('region', { name: '成就解锁' }).getByRole('button', { name: '关闭成就提示', exact: true }).click();
   await page.getByRole('button', { name: /^卡包/ }).click();
   await expect(page.locator('.pack-item')).toContainText('成就奖励 · 几何不会就是不会');
   await page.locator('.pack-item').click();
@@ -131,8 +131,13 @@ test('公布多题结果才解锁，原生对话框排队，三类奖励和隐�
   await expect(unlocks.locator('.achievement-unlock')).toHaveCount(6);
   expect((await state(page)).profile).toEqual(updated);
   await page.setViewportSize({ width: 1040, height: 844 });
+  const unlockBox = await unlocks.boundingBox();
+  expect(unlockBox!.y).toBeGreaterThanOrEqual(8);
+  expect(unlockBox!.y).toBeLessThanOrEqual(32);
+  expect(unlockBox!.width).toBeLessThanOrEqual(340);
+  expect(Math.abs(unlockBox!.x + unlockBox!.width / 2 - 520)).toBeLessThan(2);
   await page.screenshot({ path: 'test-results/achievement-unlocks-compact.png', animations: 'disabled' });
-  await unlocks.getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
+  await unlocks.getByRole('button', { name: '关闭成就提示', exact: true }).click();
   await page.getByRole('button', { name: '保存并离场 ↗' }).click();
   await page.getByRole('button', { name: '成就', exact: true }).click();
   await page.locator('[data-achievement="last-minute"] .achievement-card').focus();
@@ -238,7 +243,7 @@ for (const [eventId, title, guarantee] of [['ecf', 'EC-Final', 3], ['wf', 'World
     const unlocks = page.getByRole('region', { name: '成就解锁' });
     await expect(unlocks).toContainText('金牌只是起点');
     await expect(unlocks).toContainText(title);
-    await unlocks.getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
+    await unlocks.getByRole('button', { name: '关闭成就提示', exact: true }).click();
     await page.getByRole('button', { name: '成就', exact: true }).click();
     const gold = page.locator('[data-achievement="gold"]');
     const card = gold.locator('.achievement-card');
@@ -291,7 +296,7 @@ test('最后一发公布后结算，通知等待领取，刷新和换季保留�
   const unlocks = page.getByRole('region', { name: '成就解锁' });
   await expect(unlocks.locator('.achievement-unlock')).toHaveCount(6);
   await expect(unlocks).toContainText('封榜翻盘');
-  await unlocks.getByRole('button', { name: '收下这份荣誉 →', exact: true }).click();
+  await unlocks.getByRole('button', { name: '关闭成就提示', exact: true }).click();
   await page.getByRole('button', { name: '大厅', exact: true }).click();
   await page.getByRole('button', { name: '开启下一季 →', exact: true }).click();
   await expect.poll(async () => (await state(page)).profile.season).toBe(profile.season + 1);
@@ -466,4 +471,28 @@ test('已有成就的旧档保留卡面与奖励，解锁时间显示未记录',
   expect((await state(page)).profile.trainingPoints).toBe(profile.trainingPoints);
   await page.reload();
   expect((await state(page)).profile.achievements.unlockedAt).toBeUndefined();
+});
+
+test('成就弹窗在顶部居中显示并自动关闭', async ({ page }) => {
+  await fixedClock(page);
+  const profile = createProfile();
+  profile.achievements.unlocked = ['sample:1'];
+  profile.achievements.rewarded = ['sample:1'];
+  profile.achievements.notifications = ['sample:1'];
+  profile.achievements.unlockedAt = { 'sample:1': { season: profile.season, eventId: 'school' } };
+  await load(page, profile);
+  const unlocks = page.getByRole('region', { name: '成就解锁' });
+  await expect(unlocks).toBeVisible();
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  await expect.poll(async () => (await unlocks.boundingBox())!.y).toBeGreaterThanOrEqual(14);
+  const box = (await unlocks.boundingBox())!;
+  expect(box.y).toBeLessThanOrEqual(32);
+  expect(box.width).toBeLessThanOrEqual(340);
+  expect(Math.abs(box.x + box.width / 2 - viewportWidth / 2)).toBeLessThan(2);
+
+  await page.clock.runFor(4500);
+  await expect(unlocks).toHaveCount(0);
+  expect((await state(page)).profile.achievements.notifications).toEqual([]);
+  await page.reload();
+  await expect(unlocks).toHaveCount(0);
 });
