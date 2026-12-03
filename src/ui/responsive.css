@@ -22,8 +22,11 @@
     gap: 16px;
   }
   .app-header nav button {
-    padding: 6px 11px;
+    padding: 6px 11px 5px;
     gap: 5px;
+  }
+  .app-header nav button.nav-active {
+    padding: 8px 12px 6px;
   }
   .lobby {
     padding: 20px 30px 18px;
